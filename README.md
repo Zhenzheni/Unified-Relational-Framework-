@@ -1,5 +1,7 @@
 # Unified Relational Framework: the junk room
 
+**[Open the sims in your browser](https://zhenzheni.github.io/Unified-Relational-Framework-/)**
+
 Everything tossed in one place for sorting later. Speculative and derived work are mixed here; check labels before relying on anything.
 
 ## Papers and write-ups
