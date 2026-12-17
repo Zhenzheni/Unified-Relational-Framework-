@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>GPM Field Simulator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap');
+  :root {
+    --bg:#020508; --surface:#080f18; --border:#0d2a45;
+    --accent:#00e8ff; --accent-dim:#0066aa;
+    --text:#c8e0f0; --text-dim:#4a7090;
+    --panel:270px; --font-mono:'IBM Plex Mono',monospace; --font-disp:'Syne',sans-serif;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:100%;height:100%;background:var(--bg);color:var(--text);font-family:var(--font-mono);overflow:hidden}
+  #app{display:flex;width:100%;height:100%}
+  #canvas-wrap{flex:1;position:relative;overflow:hidden}
+  canvas{width:100%!important;height:100%!important;display:block}
+  #overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:1rem;background:rgba(2,5,8,.88);z-index:20;
+    font-size:.8rem;color:var(--text-dim);letter-spacing:.1em;transition:opacity .6s}
+  #overlay.hidden{opacity:0;pointer-events:none}
+  .spinner{width:42px;height:42px;animation:spin 1.4s linear infinite}
+  .spinner circle{stroke:var(--accent);stroke-dasharray:80 200;stroke-linecap:round;
+    animation:dash 1.4s ease-in-out infinite;fill:none;stroke-width:3}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @keyframes dash{0%{stroke-dasharray:1 200;stroke-dashoffset:0}50%{stroke-dasharray:89 200;stroke-dashoffset:-35}100%{stroke-dasharray:89 200;stroke-dashoffset:-124}}
+  #warmup{position:absolute;top:14px;left:50%;transform:translateX(-50%);
+    background:rgba(0,232,255,.08);border:1px solid var(--accent-dim);border-radius:3px;
+    padding:.35rem .9rem;font-size:.58rem;letter-spacing:.12em;color:var(--accent);
+    z-index:10;pointer-events:none;transition:opacity .8s}
+  #warmup.hidden{opacity:0}
+  #panel{width:var(--panel);min-width:var(--panel);background:var(--surface);
+    border-left:1px solid var(--border);display:flex;flex-direction:column;
+    overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+  .panel-header{padding:1.1rem 1rem .7rem;border-bottom:1px solid var(--border)}
+  .panel-title{font-family:var(--font-disp);font-size:1rem;font-weight:800;
+    color:var(--accent);letter-spacing:.18em;line-height:1}
+  .panel-sub{font-size:.55rem;color:var(--text-dim);letter-spacing:.12em;margin-top:.3rem;text-transform:uppercase}
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr}
+  .stat{padding:.55rem .9rem;border-right:1px solid var(--border);border-bottom:1px solid var(--border)}
+  .stat:nth-child(even){border-right:none}
+  .stat-label{font-size:.52rem;letter-spacing:.14em;color:var(--text-dim);text-transform:uppercase}
+  .stat-value{font-size:.88rem;font-weight:500;color:var(--accent);margin-top:.1rem;font-variant-numeric:tabular-nums}
+  .sliders{padding:.5rem 0;flex:1}
+  .slider-row{padding:.4rem .9rem}
+  .slider-header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.25rem}
+  .slider-label{font-size:.58rem;letter-spacing:.08em;color:var(--text-dim);text-transform:uppercase}
+  .slider-val{font-size:.68rem;font-weight:500;color:var(--text);font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:3px;border-radius:2px;
+    outline:none;cursor:pointer;background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--pct,0%),var(--border) var(--pct,0%),var(--border) 100%)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 8px var(--accent);cursor:pointer;transition:transform .1s}
+  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.45)}
+  input[type=range]::-moz-range-thumb{width:11px;height:11px;border:none;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 8px var(--accent);cursor:pointer}
+  .btn-row{display:flex;gap:.5rem;padding:.7rem .9rem;border-top:1px solid var(--border)}
+  .btn{flex:1;padding:.42rem 0;font-family:var(--font-mono);font-size:.6rem;font-weight:500;
+    letter-spacing:.12em;border:1px solid;border-radius:3px;cursor:pointer;transition:all .15s;background:transparent}
+  .btn-primary{border-color:var(--accent-dim);color:var(--accent)}
+  .btn-primary:hover{background:var(--accent);color:var(--bg)}
+  .btn-primary.paused{border-color:var(--accent);animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{box-shadow:none}50%{box-shadow:0 0 8px var(--accent)}}
+  .btn-sec{border-color:var(--border);color:var(--text-dim)}
+  .btn-sec:hover{border-color:var(--text-dim);color:var(--text)}
+  .legend{padding:.6rem .9rem;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:.35rem}
+  .legend-item{display:flex;align-items:center;gap:.5rem;font-size:.56rem;color:var(--text-dim);letter-spacing:.08em}
+  .leg-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--accent);box-shadow:0 0 6px var(--accent)}
+  .leg-line{width:16px;height:1px;background:#0055cc;flex-shrink:0}
+  .attr{padding:.65rem .9rem;font-size:.5rem;color:var(--text-dim);line-height:1.65;
+    border-top:1px solid var(--border);opacity:.55}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="canvas-wrap">
+    <canvas id="c"></canvas>
+    <div id="overlay">
+      <svg class="spinner" viewBox="0 0 50 50"><circle cx="25" cy="25" r="20"/></svg>
+      <span>INITIALISING FIELD…</span>
+    </div>
+    <div id="warmup">FIELD EVOLVING — STRUCTURES EMERGING…</div>
+  </div>
+  <div id="panel">
+    <div class="panel-header">
+      <div class="panel-title">GPM FIELD SIM</div>
+      <div class="panel-sub">Gravitational Pressure Model</div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><div class="stat-label">STEP</div><div class="stat-value" id="s-step">0</div></div>
+      <div class="stat"><div class="stat-label">NODES</div><div class="stat-value" id="s-nodes">0</div></div>
+      <div class="stat"><div class="stat-label">EDGES</div><div class="stat-value" id="s-edges">0</div></div>
+      <div class="stat"><div class="stat-label">COHER.</div><div class="stat-value" id="s-coher">0%</div></div>
+    </div>
+    <div class="sliders" id="sliders"></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn-pause">⏸ PAUSE</button>
+      <button class="btn btn-sec"     id="btn-reset">↺ RESET</button>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><span class="leg-dot"></span> Persistent node</div>
+      <div class="legend-item"><span class="leg-line"></span> Phase filament</div>
+    </div>
+    <div class="attr">
+      Peterson, C. (2025).<br>
+      <em>Gravitational Field Dynamics: Mass Emergence,<br>
+      Redshift Interpretation &amp; Structured Coherence</em><br>
+      Zenodo · DOI 10.5281/zenodo.15767130
+    </div>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+// ═════════════════════════════════════════════════════════════════════════════
+// CONSTANTS
+// ═════════════════════════════════════════════════════════════════════════════
+const GRID  = 40;
+const TOTAL = GRID * GRID * GRID;
+const G2    = GRID * GRID;
+const TAU   = Math.PI * 2;
+// ±x ±y ±z face neighbours
+const OFFSETS = new Int8Array([1,0,0, -1,0,0, 0,1,0, 0,-1,0, 0,0,1, 0,0,-1]);
+
+// ── Oblate spheroid domain mask (precomputed) ─────────────────────────────────
+// Equatorial radius A = 1.0 (x,z plane), polar radius C = 0.72 (y axis).
+// 28% polar squash breaks full rotational symmetry → richer band structure.
+const INSIDE     = new Uint8Array(TOTAL);  // 1 = interior cell
+const CLOUD_IDXS = [];                     // every 4th interior cell for cloud layer
+(function buildDomain() {
+  const Gm = GRID - 1;
+  for (let i = 0; i < TOTAL; i++) {
+    const wx = ((i % GRID)              / Gm) * 2 - 1;
+    const wy = ((((i / GRID)|0) % GRID) / Gm) * 2 - 1;
+    const wz = (((i / G2)|0)            / Gm) * 2 - 1;
+    // oblate spheroid: x²/1 + z²/1 + y²/C² ≤ 1
+    if ((wx*wx + wz*wz) + (wy*wy)/(0.72*0.72) <= 1.0) {
+      INSIDE[i] = 1;
+      if (i % 4 === 0) CLOUD_IDXS.push(i);
+    }
+  }
+})();
+
+// Precomputed world-space coords for cloud sample points
+const Gm = GRID - 1;
+const CWX = new Float32Array(CLOUD_IDXS.length);
+const CWY = new Float32Array(CLOUD_IDXS.length);
+const CWZ = new Float32Array(CLOUD_IDXS.length);
+for (let k = 0; k < CLOUD_IDXS.length; k++) {
+  const i = CLOUD_IDXS[k];
+  CWX[k] = ((i % GRID)              / Gm) * 2 - 1;
+  CWY[k] = ((((i/GRID)|0) % GRID)   / Gm) * 2 - 1;
+  CWZ[k] = (((i/G2)|0)              / Gm) * 2 - 1;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// UTILITIES
+// ═════════════════════════════════════════════════════════════════════════════
+function spatialHash(x, y, z) {
+  let h = (x*1619 + y*31337 + z*6971)|0;
+  h ^= h>>>16; h = Math.imul(h, 0x45d9f3b); h ^= h>>>16;
+  return h>>>0;
+}
+
+// Signed shortest arc in [-π, π]
+function circDiff(a, b) {
+  let d = ((a-b) % TAU + TAU) % TAU;
+  return d > Math.PI ? d - TAU : d;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SIMULATION
+// ═════════════════════════════════════════════════════════════════════════════
+class Sim {
+  constructor() {
+    this._amp     = new Float32Array(TOTAL);
+    this._phase   = new Float32Array(TOTAL);
+    this._energy  = new Float32Array(TOTAL);
+    this._persist = new Uint16Array(TOTAL);
+    this._nAmp    = new Float32Array(TOTAL);
+    this._nPhase  = new Float32Array(TOTAL);
+    this.nodes    = [];
+    this.edges    = [];
+    this._step    = 0;
+    this.p = {
+      coupling:      0.08,
+      freq:          0.09,
+      diffusion:     0.03,
+      alignThresh:   0.45,
+      persistThresh: 40,
+      damping:       0.04,
+    };
+    this._reset();
+  }
+
+  _reset() {
+    for (let i = 0; i < TOTAL; i++) {
+      if (!INSIDE[i]) {
+        this._amp[i] = this._phase[i] = this._energy[i] = 0;
+        this._persist[i] = 0;
+        continue;
+      }
+      const ix = i % GRID;
+      const iy = ((i/GRID)|0) % GRID;
+      const iz = (i/G2)|0;
+      const h  = spatialHash(ix, iy, iz);
+      this._amp[i]     = 0.05 + 0.04 * ((h & 0xFF)/255);
+      this._phase[i]   = ((h>>>8) / 0xFFFFFF) * TAU;
+      this._energy[i]  = this._amp[i] * this._amp[i];
+      this._persist[i] = 0;
+    }
+    this._step = 0;
+    this.nodes = [];
+    this.edges = [];
+  }
+
+  reset() { this._reset(); }
+
+  tick(n) {
+    for (let s = 0; s < n; s++) this._advance();
+    this._extract();
+  }
+
+  _advance() {
+    const p  = this.p;
+    const gP = this._step * p.freq;
+
+    for (let idx = 0; idx < TOTAL; idx++) {
+      if (!INSIDE[idx]) continue;
+
+      const ix = idx % GRID;
+      const iy = ((idx/GRID)|0) % GRID;
+      const iz = (idx/G2)|0;
+
+      // Gather interior neighbours only (absorbing at spheroid surface)
+      let aSum=0, sSum=0, cSum=0, nc=0;
+      for (let o=0; o<18; o+=3) {
+        const nx=ix+OFFSETS[o], ny=iy+OFFSETS[o+1], nz=iz+OFFSETS[o+2];
+        if (nx<0||nx>=GRID||ny<0||ny>=GRID||nz<0||nz>=GRID) continue;
+        const ni = nx + ny*GRID + nz*G2;
+        if (!INSIDE[ni]) continue;
+        aSum += this._amp[ni];
+        sSum += Math.sin(this._phase[ni]);
+        cSum += Math.cos(this._phase[ni]);
+        nc++;
+      }
+      if (nc===0) continue;
+
+      const inv  = 1/nc;
+      const avgA  = aSum*inv;
+      const avgPh = Math.atan2(sSum*inv, cSum*inv);
+      const cur   = this._amp[idx];
+      const curPh = this._phase[idx];
+
+      // Amplitude: diffusion + oscillation + coupling, soft-saturated with tanh
+      const diff = p.diffusion * (avgA-cur) * (0.5 + this._energy[idx]);
+      const osc  = p.freq * Math.cos(gP+curPh) * cur * 0.1;
+      const coup = p.coupling * (avgA-cur);
+      this._nAmp[idx] = Math.tanh((cur+diff+osc+coup) * 1.2);
+
+      // Phase: freq drift + coupling alignment + diffusion spreading
+      const pd    = circDiff(avgPh, curPh);
+      const dPh   = p.freq + p.coupling*pd + 0.18*pd;
+      this._nPhase[idx] = ((curPh+dPh) % TAU + TAU) % TAU;
+
+      // Energy: exponential moving average of amp²
+      const nA = this._nAmp[idx];
+      this._energy[idx] = this._energy[idx]*(1-p.damping) + nA*nA*p.damping;
+
+      // Persistence: steps with phase close to neighbour average
+      this._persist[idx] = Math.abs(pd) < p.alignThresh
+        ? Math.min(65535, this._persist[idx]+1) : 0;
+    }
+
+    // Swap double-buffers
+    let t = this._amp;   this._amp   = this._nAmp;   this._nAmp   = t;
+        t = this._phase; this._phase = this._nPhase; this._nPhase = t;
+    this._step++;
+  }
+
+  _extract() {
+    const thresh = this.p.persistThresh;
+    let maxP = 1;
+    for (let i=0; i<TOTAL; i++) if (this._persist[i]>maxP) maxP = this._persist[i];
+
+    this.nodes = [];
+    const nodeMap = new Map();
+
+    for (let i=0; i<TOTAL; i++) {
+      if (!INSIDE[i]) continue;
+      if (this._persist[i]<thresh || this._energy[i]<0.005) continue;
+      const ix=i%GRID, iy=((i/GRID)|0)%GRID, iz=(i/G2)|0;
+      const ni = this.nodes.length;
+      nodeMap.set(i, ni);
+      this.nodes.push({
+        x:(ix/Gm)*2-1, y:(iy/Gm)*2-1, z:(iz/Gm)*2-1,
+        s: this._persist[i]/maxP,
+        flatIdx: i,
+      });
+    }
+
+    this.edges = [];
+    const pTol = this.p.alignThresh * 1.5;
+    const seen = new Set();
+    for (const [flatA, na] of nodeMap) {
+      const ix=flatA%GRID, iy=((flatA/GRID)|0)%GRID, iz=(flatA/G2)|0;
+      let lc=0;
+      outer:
+      for (let dx=-2;dx<=2;dx++) for (let dy=-2;dy<=2;dy++) for (let dz=-2;dz<=2;dz++) {
+        if (!dx&&!dy&&!dz) continue;
+        const nx=ix+dx,ny=iy+dy,nz=iz+dz;
+        if (nx<0||nx>=GRID||ny<0||ny>=GRID||nz<0||nz>=GRID) continue;
+        const flatB=nx+ny*GRID+nz*G2;
+        if (flatB<=flatA) continue;
+        const nb=nodeMap.get(flatB);
+        if (nb===undefined) continue;
+        const key=na*65536+nb;
+        if (seen.has(key)) continue;
+        if (Math.abs(circDiff(this._phase[flatA],this._phase[flatB]))<pTol) {
+          this.edges.push({a:na,b:nb});
+          seen.add(key);
+          if (++lc>=6) break outer;
+        }
+      }
+    }
+  }
+
+  get stepCount() { return this._step; }
+  get nNodes()    { return this.nodes.length; }
+  get nEdges()    { return this.edges.length; }
+  get coherence() {
+    if (!this.nodes.length) return 0;
+    let s=0; const t=this.p.persistThresh;
+    for (const nd of this.nodes) s+=Math.min(this._persist[nd.flatIdx]/t,1);
+    return s/this.nodes.length;
+  }
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// RENDERER
+// ═════════════════════════════════════════════════════════════════════════════
+const wrap     = document.getElementById('canvas-wrap');
+const canvas   = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setClearColor(0x020508);
+
+const scene = new THREE.Scene();
+scene.fog   = new THREE.FogExp2(0x020508, 0.20);
+
+const camera = new THREE.PerspectiveCamera(55, 1, 0.01, 100);
+
+// Orbit
+let isDrag=false, lastX=0, lastY=0;
+let theta=0, phi=Math.PI*0.42, radius=3.2;
+canvas.addEventListener('pointerdown', e=>{isDrag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointerup',   ()=>{isDrag=false});
+canvas.addEventListener('pointermove', e=>{
+  if (!isDrag) return;
+  theta -= (e.clientX-lastX)*0.005;
+  phi    = Math.max(0.1, Math.min(Math.PI-0.1, phi-(e.clientY-lastY)*0.005));
+  lastX=e.clientX; lastY=e.clientY;
+});
+canvas.addEventListener('wheel', e=>{
+  radius=Math.max(1.2,Math.min(8,radius+e.deltaY*0.005));
+  e.preventDefault();
+},{passive:false});
+
+scene.add(new THREE.GridHelper(2.4, 24, 0x081828, 0x081828)).position.y = -1.1;
+
+const col = new THREE.Color();
+
+// Helper: make a dynamic BufferGeometry with named attributes
+function makeDynGeom(attrs) {
+  const g = new THREE.BufferGeometry();
+  const out = {};
+  for (const [name, components, maxVerts] of attrs) {
+    const arr  = new Float32Array(maxVerts * components);
+    const attr = new THREE.BufferAttribute(arr, components);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute(name, attr);
+    out[name] = arr;
+  }
+  g.setDrawRange(0, 0);
+  return {geom:g, ...out};
+}
+
+// ── 1. Persistent nodes ───────────────────────────────────────────────────────
+const NODE_MAX = 10000;
+const ND = makeDynGeom([['position',3,NODE_MAX],['color',3,NODE_MAX],['alpha',1,NODE_MAX]]);
+const nodeMat = new THREE.ShaderMaterial({
+  vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  uniforms:{uPR:{value:renderer.getPixelRatio()}},
+  vertexShader:`
+    attribute float alpha; varying vec3 vC; varying float vA; uniform float uPR;
+    void main(){
+      vC=color; vA=alpha;
+      vec4 mv=modelViewMatrix*vec4(position,1.0);
+      gl_PointSize=3.8*uPR*(2.2/-mv.z);
+      gl_Position=projectionMatrix*mv;
+    }`,
+  fragmentShader:`
+    varying vec3 vC; varying float vA;
+    void main(){
+      float d=length(gl_PointCoord-0.5)*2.0;
+      gl_FragColor=vec4(vC,exp(-d*d*4.5)*vA);
+    }`,
+});
+scene.add(new THREE.Points(ND.geom, nodeMat));
+
+// ── 2. Filament edges ─────────────────────────────────────────────────────────
+const EDGE_MAX = 20000;
+const ED = makeDynGeom([['position',3,EDGE_MAX*2],['color',3,EDGE_MAX*2]]);
+const edgeMat = new THREE.LineBasicMaterial({
+  vertexColors:true, transparent:true, opacity:0.45,
+  blending:THREE.AdditiveBlending, depthWrite:false,
+});
+scene.add(new THREE.LineSegments(ED.geom, edgeMat));
+
+// ── 3. Energy cloud ───────────────────────────────────────────────────────────
+// NormalBlending + per-point alpha cap → cannot accumulate to white
+const CLOUD_MAX = 2000;
+const CD = makeDynGeom([['position',3,CLOUD_MAX],['color',3,CLOUD_MAX],['alpha',1,CLOUD_MAX]]);
+const cloudMat = new THREE.ShaderMaterial({
+  vertexColors:true, transparent:true, depthWrite:false, blending:THREE.NormalBlending,
+  uniforms:{uPR:{value:renderer.getPixelRatio()}},
+  vertexShader:`
+    attribute float alpha; varying vec3 vC; varying float vA; uniform float uPR;
+    void main(){
+      vC=color; vA=alpha;
+      vec4 mv=modelViewMatrix*vec4(position,1.0);
+      gl_PointSize=14.0*uPR*(1.8/-mv.z);
+      gl_Position=projectionMatrix*mv;
+    }`,
+  fragmentShader:`
+    varying vec3 vC; varying float vA;
+    void main(){
+      float d=length(gl_PointCoord-0.5)*2.0;
+      gl_FragColor=vec4(vC,exp(-d*d*3.0)*vA);
+    }`,
+});
+scene.add(new THREE.Points(CD.geom, cloudMat));
+
+// ── Upload frame ──────────────────────────────────────────────────────────────
+function uploadFrame(sim) {
+  const nodes=sim.nodes, edges=sim.edges, thresh=sim.p.persistThresh;
+
+  // Nodes
+  const nc = Math.min(nodes.length, NODE_MAX);
+  for (let i=0; i<nc; i++) {
+    const nd=nodes[i];
+    ND.position[i*3]=nd.x; ND.position[i*3+1]=nd.y; ND.position[i*3+2]=nd.z;
+    col.setHSL((sim._phase[nd.flatIdx]/TAU)%1, 1.0, 0.55);
+    ND.color[i*3]=col.r; ND.color[i*3+1]=col.g; ND.color[i*3+2]=col.b;
+    ND.alpha[i] = 0.4 + nd.s*0.6;
+  }
+  ND.geom.attributes.position.needsUpdate = true;
+  ND.geom.attributes.color.needsUpdate    = true;
+  ND.geom.attributes.alpha.needsUpdate    = true;
+  ND.geom.setDrawRange(0, nc);
+
+  // Edges
+  const ec = Math.min(edges.length, EDGE_MAX);
+  for (let i=0; i<ec; i++) {
+    const ed=edges[i], b=i*6;
+    const na=nodes[ed.a], nb=nodes[ed.b];
+    ED.position[b]=na.x; ED.position[b+1]=na.y; ED.position[b+2]=na.z;
+    ED.position[b+3]=nb.x; ED.position[b+4]=nb.y; ED.position[b+5]=nb.z;
+    col.setHSL((sim._phase[na.flatIdx]/TAU)%1, 1.0, 0.3);
+    ED.color[b]=col.r; ED.color[b+1]=col.g; ED.color[b+2]=col.b;
+    col.setHSL((sim._phase[nb.flatIdx]/TAU)%1, 1.0, 0.3);
+    ED.color[b+3]=col.r; ED.color[b+4]=col.g; ED.color[b+5]=col.b;
+  }
+  ED.geom.attributes.position.needsUpdate = true;
+  ED.geom.attributes.color.needsUpdate    = true;
+  ED.geom.setDrawRange(0, ec*2);
+
+  // Cloud
+  let ci=0;
+  for (let k=0; k<CLOUD_IDXS.length && ci<CLOUD_MAX; k++) {
+    const idx=CLOUD_IDXS[k];
+    const e=sim._energy[idx];
+    if (e<0.008) continue;
+    const t=Math.min(sim._persist[idx]/thresh, 1.0);
+    CD.position[ci*3]=CWX[k]; CD.position[ci*3+1]=CWY[k]; CD.position[ci*3+2]=CWZ[k];
+    col.setHSL((sim._phase[idx]/TAU)%1, 0.7, 0.25+t*0.15);
+    CD.color[ci*3]=col.r; CD.color[ci*3+1]=col.g; CD.color[ci*3+2]=col.b;
+    CD.alpha[ci] = Math.min(e*2.0, 0.28); // hard cap — can never stack to white
+    ci++;
+  }
+  CD.geom.attributes.position.needsUpdate = true;
+  CD.geom.attributes.color.needsUpdate    = true;
+  CD.geom.attributes.alpha.needsUpdate    = true;
+  CD.geom.setDrawRange(0, ci);
+}
+
+function resize() {
+  const w=wrap.clientWidth, h=wrap.clientHeight;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ═════════════════════════════════════════════════════════════════════════════
+// UI — SLIDERS
+// ═════════════════════════════════════════════════════════════════════════════
+const SLIDERS = [
+  {key:'coupling',      label:'Coupling Strength',     min:0,    max:0.4, step:0.001,dec:3,dflt:0.08},
+  {key:'freq',          label:'Oscillation Freq',      min:0.001,max:0.4, step:0.001,dec:3,dflt:0.09},
+  {key:'diffusion',     label:'Amplitude Diffusion',   min:0,    max:0.2, step:0.001,dec:3,dflt:0.03},
+  {key:'alignThresh',   label:'Phase Align Thresh',    min:0.05, max:1.5, step:0.01, dec:2,dflt:0.45},
+  {key:'persistThresh', label:'Persist Threshold',     min:5,    max:200, step:1,    dec:0,dflt:40},
+  {key:'damping',       label:'Energy Damping',        min:0.001,max:0.2, step:0.001,dec:3,dflt:0.04},
+];
+const sliderEl = document.getElementById('sliders');
+for (const def of SLIDERS) {
+  const row=document.createElement('div'); row.className='slider-row';
+  const hdr=document.createElement('div'); hdr.className='slider-header';
+  const lbl=document.createElement('span'); lbl.className='slider-label'; lbl.textContent=def.label;
+  const val=document.createElement('span'); val.className='slider-val'; val.textContent=def.dflt.toFixed(def.dec);
+  const inp=document.createElement('input'); inp.type='range';
+  inp.min=def.min; inp.max=def.max; inp.step=def.step; inp.value=def.dflt;
+  const setPct=()=>inp.style.setProperty('--pct',((inp.value-def.min)/(def.max-def.min)*100).toFixed(1)+'%');
+  setPct();
+  inp.addEventListener('input',()=>{
+    const v=parseFloat(inp.value);
+    val.textContent=v.toFixed(def.dec);
+    sim.p[def.key]=v; setPct();
+  });
+  hdr.append(lbl,val); row.append(hdr,inp); sliderEl.append(row);
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// MAIN LOOP
+// ═════════════════════════════════════════════════════════════════════════════
+const sim = new Sim();
+
+const warmupEl = document.getElementById('warmup');
+let physStep=0;
+const WARMUP=120;
+function showWarmup(){ physStep=0; warmupEl.classList.remove('hidden'); }
+showWarmup();
+
+let paused=false;
+document.getElementById('btn-pause').addEventListener('click', function(){
+  paused=!paused;
+  this.textContent=paused?'▶ RESUME':'⏸ PAUSE';
+  this.classList.toggle('paused',paused);
+});
+document.getElementById('btn-reset').addEventListener('click',()=>{ sim.reset(); showWarmup(); });
+
+const elStep=document.getElementById('s-step');
+const elNodes=document.getElementById('s-nodes');
+const elEdges=document.getElementById('s-edges');
+const elCoher=document.getElementById('s-coher');
+
+const PHYS_MS=50, STEPS=2;
+let lastTick=0, statsTs=0;
+
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (!paused && ts-lastTick>PHYS_MS) {
+    sim.tick(STEPS);
+    physStep+=STEPS;
+    if (physStep>=WARMUP) warmupEl.classList.add('hidden');
+    lastTick=ts;
+  }
+  camera.position.set(
+    radius*Math.sin(phi)*Math.sin(theta),
+    radius*Math.cos(phi),
+    radius*Math.sin(phi)*Math.cos(theta)
+  );
+  camera.lookAt(0,0,0);
+  uploadFrame(sim);
+  renderer.render(scene,camera);
+  if (ts-statsTs>100) {
+    statsTs=ts;
+    elStep.textContent  = sim.stepCount.toLocaleString();
+    elNodes.textContent = sim.nNodes.toLocaleString();
+    elEdges.textContent = sim.nEdges.toLocaleString();
+    elCoher.textContent = (sim.coherence*100).toFixed(0)+'%';
+  }
+}
+
+document.getElementById('overlay').classList.add('hidden');
+// Small delay so Three.js finishes setup before first render
+setTimeout(()=>requestAnimationFrame(loop), 100);
+</script>
+</body>
+</html>

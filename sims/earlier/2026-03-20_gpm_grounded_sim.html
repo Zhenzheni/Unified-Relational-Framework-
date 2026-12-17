@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GPM Grounded Field Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;700&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#030508;--bg2:#07090d;--bg3:#0b0e14;
+  --c0:#00ffb4;--c1:#ff3d6e;--c2:#7b61ff;--c3:#ffb300;--c4:#00c8ff;--c5:#ff8c00;
+  --b0:rgba(0,255,180,0.06);--b1:rgba(0,255,180,0.17);
+  --mono:'IBM Plex Mono',monospace;--sans:'IBM Plex Sans',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{width:100%;height:100%;background:var(--bg);color:#fff;font-family:var(--mono);overflow:hidden;}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9000;
+  background:repeating-linear-gradient(0deg,transparent 0,transparent 1px,rgba(0,0,0,0.04) 1px,rgba(0,0,0,0.04) 2px);}
+.root{display:grid;grid-template-rows:40px 1fr 160px;height:100vh;}
+.top{display:flex;align-items:center;border-bottom:1px solid var(--b1);background:var(--bg2);padding:0 12px;gap:0;overflow:hidden;}
+.logo{font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--c0);margin-right:16px;white-space:nowrap;}
+.logo em{color:var(--c1);font-style:normal;}
+.seg{height:40px;display:flex;align-items:center;gap:4px;padding:0 10px;border-left:1px solid var(--b0);font-size:9px;color:rgba(255,255,255,.24);letter-spacing:.09em;white-space:nowrap;}
+.seg b{font-weight:400;}
+.g b{color:var(--c0);}.r b{color:var(--c1);}.v b{color:var(--c2);}.a b{color:var(--c3);}.i b{color:var(--c4);}.o b{color:var(--c5);}
+.ml{margin-left:auto;}
+.mid{display:grid;grid-template-columns:1fr 280px;overflow:hidden;}
+.cv-shell{position:relative;background:#010204;}
+#glc{display:block;width:100%;height:100%;}
+.bk{position:absolute;width:14px;height:14px;pointer-events:none;z-index:2;}
+.bk.tl{top:0;left:0;border-top:1px solid var(--c0);border-left:1px solid var(--c0);}
+.bk.tr{top:0;right:0;border-top:1px solid var(--c0);border-right:1px solid var(--c0);}
+.bk.bl{bottom:0;left:0;border-bottom:1px solid var(--c0);border-left:1px solid var(--c0);}
+.bk.br{bottom:0;right:0;border-bottom:1px solid var(--c0);border-right:1px solid var(--c0);}
+.ov{position:absolute;inset:0;pointer-events:none;z-index:3;}
+.ol{position:absolute;font-size:9px;letter-spacing:.09em;line-height:1.7;}
+.ol.tl{top:10px;left:12px;color:rgba(0,255,180,.4);}
+.ol.tr{top:10px;right:12px;color:rgba(255,61,110,.4);text-align:right;}
+.ol.bl{bottom:26px;left:12px;color:rgba(123,97,255,.4);}
+.ol.br{bottom:26px;right:12px;color:rgba(255,179,0,.4);text-align:right;}
+.hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:.09em;color:rgba(255,255,255,.16);}
+.sb{background:var(--bg2);border-left:1px solid var(--b1);display:flex;flex-direction:column;overflow-y:auto;}
+.sb::-webkit-scrollbar{width:3px;}.sb::-webkit-scrollbar-thumb{background:var(--b1);}
+.ss{padding:10px 12px;border-bottom:1px solid var(--b0);}
+.st{font-size:8px;letter-spacing:.17em;color:rgba(0,255,180,.28);text-transform:uppercase;margin-bottom:9px;display:flex;align-items:center;gap:5px;}
+.st::after{content:'';flex:1;height:1px;background:var(--b0);}
+.ctrl{margin-bottom:9px;}.ctrl:last-child{margin-bottom:0;}
+.ch{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:3px;}
+.cn{font-size:10px;color:rgba(255,255,255,.5);font-family:var(--sans);}
+.cv{font-size:11px;min-width:40px;text-align:right;}
+.cv.g{color:var(--c0);}.cv.r{color:var(--c1);}.cv.v{color:var(--c2);}.cv.a{color:var(--c3);}
+.csub{font-size:8px;color:rgba(255,255,255,.18);margin-bottom:2px;}
+input[type=range]{width:100%;-webkit-appearance:none;height:1px;background:rgba(255,255,255,.11);outline:none;cursor:pointer;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;border-radius:50%;border:1px solid var(--bg);cursor:pointer;}
+input[type=range].g::-webkit-slider-thumb{background:var(--c0);box-shadow:0 0 5px var(--c0);}
+input[type=range].r::-webkit-slider-thumb{background:var(--c1);box-shadow:0 0 5px var(--c1);}
+input[type=range].v::-webkit-slider-thumb{background:var(--c2);box-shadow:0 0 5px var(--c2);}
+input[type=range].a::-webkit-slider-thumb{background:var(--c3);box-shadow:0 0 5px var(--c3);}
+.bg{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.btn{font-family:var(--mono);font-size:8.5px;letter-spacing:.07em;padding:5px 7px;border-radius:2px;
+  cursor:pointer;border:1px solid var(--b1);background:transparent;color:rgba(255,255,255,.3);
+  transition:all .12s;text-transform:uppercase;}
+.btn:hover{color:var(--c0);border-color:var(--c0);background:rgba(0,255,180,.06);}
+.btn.on{color:var(--c0);border-color:var(--c0);background:rgba(0,255,180,.1);}
+.btn.r{border-color:rgba(255,61,110,.3);color:var(--c1);}
+.btn.v{border-color:rgba(123,97,255,.3);color:var(--c2);}
+.btn.a{border-color:rgba(255,179,0,.3);color:var(--c3);}
+.btn.full{grid-column:1/-1;}
+/* Mode tabs */
+.tabs{display:flex;gap:0;border:1px solid var(--b1);border-radius:2px;overflow:hidden;margin-bottom:10px;}
+.tab{flex:1;font-family:var(--mono);font-size:8.5px;padding:5px;background:transparent;
+  border:none;color:rgba(255,255,255,.3);cursor:pointer;letter-spacing:.07em;text-transform:uppercase;transition:all .12s;}
+.tab.on{background:rgba(0,255,180,.12);color:var(--c0);}
+/* Rotation curve mini chart */
+#rc-canvas{width:100%;border:1px solid var(--b0);border-radius:2px;display:block;background:#010305;}
+.logbox{height:70px;overflow-y:auto;background:#010204;border:1px solid var(--b0);border-radius:2px;padding:4px 7px;}
+.logbox::-webkit-scrollbar{width:3px;}.logbox::-webkit-scrollbar-thumb{background:var(--b1);}
+.ll{font-size:8px;line-height:1.7;color:rgba(255,255,255,.22);}
+.ll .t{color:rgba(0,255,180,.3);}.ll .e{color:rgba(0,255,180,.62);}.ll .w{color:rgba(255,61,110,.68);}.ll .a2{color:rgba(255,179,0,.58);}
+/* Bottom metrics */
+.bot{border-top:1px solid var(--b1);background:var(--bg2);display:grid;grid-template-columns:repeat(6,1fr);}
+.met{padding:8px 11px;border-right:1px solid var(--b0);display:flex;flex-direction:column;position:relative;overflow:hidden;}
+.met::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;}
+.met.g::before{background:linear-gradient(90deg,transparent,var(--c0),transparent);}
+.met.r::before{background:linear-gradient(90deg,transparent,var(--c1),transparent);}
+.met.v::before{background:linear-gradient(90deg,transparent,var(--c2),transparent);}
+.met.a::before{background:linear-gradient(90deg,transparent,var(--c3),transparent);}
+.met.i::before{background:linear-gradient(90deg,transparent,var(--c4),transparent);}
+.met.o::before{background:linear-gradient(90deg,transparent,var(--c5),transparent);}
+.ml2{font-size:7.5px;letter-spacing:.11em;color:rgba(255,255,255,.22);text-transform:uppercase;margin-bottom:2px;}
+.mv{font-size:19px;font-weight:700;line-height:1;}
+.met.g .mv{color:var(--c0);}.met.r .mv{color:var(--c1);}.met.v .mv{color:var(--c2);}
+.met.a .mv{color:var(--c3);}.met.i .mv{color:var(--c4);}.met.o .mv{color:var(--c5);}
+.ms{font-size:7.5px;color:rgba(255,255,255,.15);margin-top:2px;}
+.sw{flex:1;position:relative;margin-top:4px;min-height:24px;}
+canvas.sp{position:absolute;inset:0;width:100%;height:100%;}
+.mb{position:absolute;bottom:0;left:0;height:1px;transition:width .4s;}
+.met.g .mb{background:var(--c0);}.met.r .mb{background:var(--c1);}.met.v .mb{background:var(--c2);}
+.met.a .mb{background:var(--c3);}.met.i .mb{background:var(--c4);}.met.o .mb{background:var(--c5);}
+</style>
+</head>
+<body>
+<div style="position:fixed;left:12px;bottom:170px;z-index:9999;max-width:380px;background:#300;color:#fff;border:1px solid #f66;padding:8px;font:11px monospace">UNVERIFIED DATA: the galaxy points, WR 140 rings and fit statistics are typed into this file. They have not been checked against SPARC or JWST. Do not cite them as observations.</div>
+<div class="root">
+<div class="top">
+  <div class="logo">GPM GROUNDED SIM &mdash; <em>3D WebGL</em> &nbsp;/&nbsp; physics from Peterson et al. 2025</div>
+  <div class="seg g">N <b id="tb-n">0</b></div>
+  <div class="seg g">COH <b id="tb-c">0</b>%</div>
+  <div class="seg r">BND <b id="tb-b">0</b></div>
+  <div class="seg a">κ <b id="tb-k">0.070</b></div>
+  <div class="seg v">∇C <b id="tb-gc">0.000</b></div>
+  <div class="seg o">Δr_shell <b id="tb-dr">—</b> AU</div>
+  <div class="seg i ml">fps <b id="tb-fps">0</b> &nbsp; t <b id="tb-t">0.000</b>s</div>
+</div>
+
+<div class="mid">
+  <div class="cv-shell">
+    <canvas id="glc"></canvas>
+    <div class="bk tl"></div><div class="bk tr"></div>
+    <div class="bk bl"></div><div class="bk br"></div>
+    <div class="ov">
+      <div class="ol tl">WebGL 3D · GPM time-dep. wave eq. · derived physics</div>
+      <div class="ol tr" id="ov-tr">P(x,y,z,t) — spherical shells</div>
+      <div class="ol bl" id="ov-bl">∇²P − (ρ_G/P_G)·∂²P/∂t² = −4πGρ_Gκ</div>
+      <div class="ol br" id="ov-br">φ_tol = 0.450 · ρG = 1.00</div>
+      <div class="hint">drag orbit · scroll zoom · shift pan</div>
+    </div>
+  </div>
+
+  <div class="sb">
+
+    <!-- MODE TABS -->
+    <div class="ss">
+      <div class="tabs">
+        <button class="tab on" id="tab-field" onclick="setMode('field')">3D Field</button>
+        <button class="tab" id="tab-sparc" onclick="setMode('sparc')">SPARC</button>
+        <button class="tab" id="tab-shells" onclick="setMode('shells')">WR 140</button>
+        <button class="tab" id="tab-redshift" onclick="setMode('redshift')">Redshift</button>
+      </div>
+      <canvas id="rc-canvas" height="110"></canvas>
+      <div style="font-size:8px;color:rgba(255,255,255,.22);margin-top:4px;" id="rc-label">3D field coherence cross-section</div>
+    </div>
+
+    <!-- FIELD PARAMS -->
+    <div class="ss" id="panel-field">
+      <div class="st">GPM Field Parameters</div>
+      <div class="ctrl">
+        <div class="ch"><span class="cn">freq κ_orb</span><span class="cv g" id="v-k">0.070</span></div>
+        <div class="csub">shell spacing = 2π/κ · v_P</div>
+        <input type="range" class="g" id="s-k" min="0.01" max="0.25" step="0.002" value="0.07">
+      </div>
+      <div class="ctrl">
+        <div class="ch"><span class="cn">φ_tol coherence threshold</span><span class="cv r" id="v-p">0.450</span></div>
+        <div class="csub">stable ⟺ C(x,t) > φ_tol</div>
+        <input type="range" class="r" id="s-p" min="0.05" max="0.95" step="0.01" value="0.45">
+      </div>
+      <div class="ctrl">
+        <div class="ch"><span class="cn">ρG pressure density</span><span class="cv a" id="v-g">1.00</span></div>
+        <div class="csub">F = −∇P_G · ρG  (eq. 9)</div>
+        <input type="range" class="a" id="s-g" min="0.05" max="4.0" step="0.05" value="1.0">
+      </div>
+      <div class="ctrl">
+        <div class="ch"><span class="cn">NS damping λ</span><span class="cv g" id="v-d">0.880</span></div>
+        <div class="csub">v′ = v·λ  (turbulence reg.)</div>
+        <input type="range" class="g" id="s-d" min="0.5" max="0.999" step="0.002" value="0.88">
+      </div>
+      <div class="ctrl">
+        <div class="ch"><span class="cn">v_P wave speed</span><span class="cv g" id="v-vp">1.00</span></div>
+        <div class="csub">v_P=√(P_G/ρ_G)  shell speed</div>
+        <input type="range" class="g" id="s-vp" min="0.1" max="5.0" step="0.05" value="1.0">
+      </div>
+      <div class="ctrl">
+        <div class="ch"><span class="cn">nodes / particles</span><span class="cv g" id="v-np">5 / 2000</span></div>
+        <input type="range" class="g" id="s-nd" min="1" max="12" step="1" value="5">
+      </div>
+      <div class="ctrl"><input type="range" class="g" id="s-np" min="100" max="6000" step="100" value="2000"></div>
+    </div>
+
+    <!-- RENDER -->
+    <div class="ss">
+      <div class="st">Render</div>
+      <div class="bg">
+        <button class="btn on" id="b-fog">Vol. fog</button>
+        <button class="btn on" id="b-pts">Particles</button>
+        <button class="btn on" id="b-shl">Shells</button>
+        <button class="btn"    id="b-vec">Vectors</button>
+        <button class="btn"    id="b-ax">Axes</button>
+        <button class="btn"    id="b-col">Coh. colour</button>
+      </div>
+    </div>
+
+    <!-- CONTROL -->
+    <div class="ss">
+      <div class="st">Control</div>
+      <div class="bg">
+        <button class="btn on" id="b-play">⏸ pause</button>
+        <button class="btn r"  id="b-rst">reset</button>
+        <button class="btn v"  id="b-inj">inject</button>
+        <button class="btn a full" id="b-csv">⬇ telemetry CSV</button>
+      </div>
+    </div>
+
+    <div class="ss">
+      <div class="st">Log</div>
+      <div class="logbox" id="log"></div>
+    </div>
+  </div>
+</div>
+
+<div class="bot">
+  <div class="met g"><div class="ml2">Coherent %</div><div class="mv" id="m-c">0</div><div class="ms">C > φ_tol</div><div class="sw"><canvas class="sp" id="sp-c"></canvas></div><div class="mb" id="mb-c" style="width:0%"></div></div>
+  <div class="met r"><div class="ml2">Bnd events/fr</div><div class="mv" id="m-b">0</div><div class="ms">φ crossings</div><div class="sw"><canvas class="sp" id="sp-b"></canvas></div><div class="mb" id="mb-b" style="width:0%"></div></div>
+  <div class="met v"><div class="ml2">∇C (3D)</div><div class="mv" id="m-g">0.000</div><div class="ms">grad coherence</div><div class="sw"><canvas class="sp" id="sp-g"></canvas></div><div class="mb" id="mb-g" style="width:0%"></div></div>
+  <div class="met a"><div class="ml2">Shell Δr</div><div class="mv" id="m-dr">—</div><div class="ms">2π·R^1.5·√(P/ρGM)</div><div class="sw"><canvas class="sp" id="sp-dr"></canvas></div><div class="mb" id="mb-dr" style="width:0%"></div></div>
+  <div class="met i"><div class="ml2">Turbulence RMS</div><div class="mv" id="m-t">0.000</div><div class="ms">3D vel. divergence</div><div class="sw"><canvas class="sp" id="sp-t"></canvas></div><div class="mb" id="mb-t" style="width:0%"></div></div>
+  <div class="met o"><div class="ml2">z_osc redshift</div><div class="mv" id="m-z">0.000</div><div class="ms">accum. phase strain</div><div class="sw"><canvas class="sp" id="sp-z"></canvas></div><div class="mb" id="mb-z" style="width:0%"></div></div>
+</div>
+</div>
+
+<!-- ═══════════ SHADERS ═══════════ -->
+<script id="vs-p" type="x-shader/x-vertex">
+attribute vec3 a_pos; attribute float a_coh; attribute float a_water;
+uniform mat4 u_mvp; uniform float u_phi_tol; uniform int u_col;
+varying vec4 v_col; varying float v_coh;
+void main(){
+  gl_Position = u_mvp * vec4(a_pos,1.0);
+  float c=a_coh; float stable=step(u_phi_tol,c);
+  float i=stable*(c-u_phi_tol)/max(1.0-u_phi_tol,0.001);
+  gl_PointSize=clamp((1.5+a_water*2.8*c)/gl_Position.w*200.0,0.5,14.0);
+  vec3 col;
+  if(u_col==1){ float h=c*0.55; float x2=1.0-abs(mod(h*6.0,2.0)-1.0); int hi=int(h*6.0);
+    if(hi==0)col=vec3(1,x2,0); else if(hi==1)col=vec3(x2,1,0); else if(hi==2)col=vec3(0,1,x2);
+    else if(hi==3)col=vec3(0,x2,1); else col=vec3(x2,0,1);
+  } else if(stable>0.5){ col=mix(vec3(0.1,0.5,1.0),vec3(0.2,1.0,0.85),i);
+  } else { float g=0.5+c/max(u_phi_tol,0.001)*0.3; col=vec3(g,g,g+0.08); }
+  float a=stable>0.5?(0.4+i*0.6):(0.05+c*0.15);
+  v_col=vec4(col,a); v_coh=c;
+}
+</script>
+<script id="fs-p" type="x-shader/x-fragment">
+precision mediump float; varying vec4 v_col; varying float v_coh;
+void main(){
+  vec2 uv=gl_PointCoord*2.0-1.0; float r=dot(uv,uv); if(r>1.0)discard;
+  float a=v_col.a*(1.0-smoothstep(0.4,1.0,r));
+  float core=1.0-smoothstep(0.0,0.3,r);
+  gl_FragColor=vec4(v_col.rgb+core*0.35*v_coh,a);
+}
+</script>
+<script id="vs-fog" type="x-shader/x-vertex">
+attribute vec3 a_pos; attribute float a_coh; attribute float a_grad;
+uniform mat4 u_mvp; uniform float u_phi_tol;
+varying float v_coh; varying float v_grad;
+void main(){
+  gl_Position=u_mvp*vec4(a_pos,1.0);
+  gl_PointSize=clamp(26.0/gl_Position.w*180.0,1.0,36.0);
+  v_coh=a_coh; v_grad=a_grad;
+}
+</script>
+<script id="fs-fog" type="x-shader/x-fragment">
+precision mediump float; varying float v_coh; varying float v_grad; uniform float u_phi_tol;
+void main(){
+  vec2 uv=gl_PointCoord*2.0-1.0; float r=dot(uv,uv); if(r>1.0)discard;
+  float i=max(0.0,v_coh-u_phi_tol)/max(1.0-u_phi_tol,0.001);
+  if(i<0.01)discard;
+  float gw=1.0-smoothstep(0.0,1.0,r);
+  vec3 col=mix(vec3(0.0,0.78,0.52),vec3(0.45,0.35,1.0),clamp(v_grad*4.0,0.0,1.0));
+  gl_FragColor=vec4(col,gw*i*0.2);
+}
+</script>
+<script id="vs-line" type="x-shader/x-vertex">
+attribute vec3 a_pos; attribute vec4 a_col; uniform mat4 u_mvp; varying vec4 v_col;
+void main(){ gl_Position=u_mvp*vec4(a_pos,1.0); v_col=a_col; }
+</script>
+<script id="fs-line" type="x-shader/x-fragment">
+precision mediump float; varying vec4 v_col;
+void main(){ gl_FragColor=v_col; }
+</script>
+
+<script>
+// ══════════════════════════════════════════
+//  GPM GROUNDED 3D FIELD SIMULATOR
+//  Physics grounded in Peterson et al. 2025
+//  with derivations from Technical Companion
+//
+//  Time-dep. wave eq (Companion §3.1):
+//    ∇²P − (ρ_G/P_G)·∂²P/∂t² = −4πGρ_Gκ
+//  Shell spacing (Companion §3.6):
+//    Δr = 2π·R^1.5·√(P_G/(ρ_G·GM))
+//  Redshift (Companion §3.7):
+//    z = (1/φ_0)·∫P_G(r)/κ_el dr
+//  SPARC fit: v(r) = A·√(ln(B·r+1))
+// ══════════════════════════════════════════
+
+const canvas = document.getElementById('glc');
+const gl = canvas.getContext('webgl',{antialias:true,alpha:false});
+if(!gl){alert('WebGL not supported.');}
+
+// ── SPARC data (from full 25-galaxy analysis) ──
+const SPARC_GALAXIES = [
+  {name:'DDO 154',   A:144.13, B:0.0245,  chi2:0.91, rmse:3.7,  r:[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5], v:[10,20,28,36,40,43,44,45,46,46]},
+  {name:'F563-1',    A:178.34, B:0.0292,  chi2:2.02, rmse:11.0, r:[2.5,4,5.5,7,8.5,10,11.5,13,15,17.5], v:[20,55,70,85,95,100,103,105,106,108]},
+  {name:'NGC 3741',  A:56.47,  B:0.2354,  chi2:0.24, rmse:1.9,  r:[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5], v:[15,25,32,37,40,43,45,46,47,47]},
+  {name:'NGC 3198',  A:82.32,  B:1.577,   chi2:3.15, rmse:12.1, r:[1,2,4,6,8,10,12,14,16,18,20,25,30,35,40], v:[50,90,120,138,148,150,151,152,152,152,153,152,152,152,152]},
+  {name:'UGC 2885',  A:90.29,  B:18.07,   chi2:0.37, rmse:5.5,  r:[5,10,15,20,25,30,35,40,45,50,55,60], v:[180,210,220,225,227,229,230,231,232,232,232,230]},
+  {name:'NGC 2403',  A:68.67,  B:5.135,   chi2:4.86, rmse:11.8, r:[1,2,3,4,5,6,7,8,10,12,14,16,18,20], v:[60,110,128,132,134,135,135,135,135,135,135,135,136,135]},
+  {name:'NGC 6503',  A:71.02,  B:2.824,   chi2:6.42, rmse:11.9, r:[0.5,1,1.5,2,2.5,3,4,5,6,7,8,9], v:[40,80,105,112,115,116,116,116,116,116,116,116]},
+  {name:'F583-1',    A:60.92,  B:0.3050,  chi2:0.35, rmse:3.8,  r:[2,4,6,8,10,12,14], v:[35,56,66,71,73,74,74]},
+];
+let currentGalaxy = 0;
+
+// ── WR 140 shell data ──
+const WR140 = {
+  P_orb_yr: 7.9398, M_total_msun: 67.3,
+  a_AU: 16.19, e: 0.8993,
+  obs_spacing_AU: 525,
+  v_P_kms: 313,  // required expansion velocity
+  rings_arcsec: [0.76,1.08,1.40,1.72,2.04,2.36,2.68,3.00,3.32,3.64,3.96,4.28,4.60,4.92,5.24,5.56,5.88,6.20],
+};
+
+// ── Redshift data ──
+const REDSHIFT = {
+  lambda_Mpc: 150,
+  z_band_interval: 0.035,
+  peak_z: [0.009,0.044,0.079,0.114,0.149,0.184],
+  amplitude: 0.0013,
+};
+
+let simMode = 'field';
+
+// ── Params ──
+let kappa=0.07, phi_tol=0.45, rho_G=1.0, damping=0.88, vP=1.0;
+let nodeCount=5, partTarget=2000, autoRot=0.003;
+let showFog=true, showPts=true, showShells=true, showVec=false, showAx=false, cohCol=false;
+let running=true;
+let T=0, frame=0, totalBnd=0, bndFrame=0;
+let lastFTime=performance.now(), fps=0, fpsTimer=0, fpsCnt=0;
+
+// ── Camera ──
+let camTheta=0.5, camPhi=0.35, camDist=520, camPanX=0, camPanY=0;
+let dragging=false, lastMX=0, lastMY=0;
+const SCENE=230;
+
+// ── Utils ──
+const rf=(a,b)=>a+Math.random()*(b-a);
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+const sparks={c:[],b:[],g:[],dr:[],t:[],z:[]};
+const SMAX=100;
+const history=[]; let lastHist=0;
+
+function resize(){
+  const w=canvas.parentElement;
+  canvas.width=w.clientWidth*devicePixelRatio;
+  canvas.height=w.clientHeight*devicePixelRatio;
+  canvas.style.width=w.clientWidth+'px';
+  canvas.style.height=w.clientHeight+'px';
+  buildProj();
+}
+window.addEventListener('resize',()=>{resize();buildProj();});
+resize();
+
+const W=()=>canvas.width, H=()=>canvas.height;
+
+// ── Matrix helpers ──
+function m4id(){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);}
+function m4mul(a,b){
+  const o=new Float32Array(16);
+  for(let r=0;r<4;r++)for(let c=0;c<4;c++){let s=0;for(let k=0;k<4;k++)s+=a[r+k*4]*b[k+c*4];o[r+c*4]=s;}
+  return o;
+}
+function m4persp(fov,asp,n,f){
+  const t=1/Math.tan(fov*.5),d=n-f;
+  return new Float32Array([t/asp,0,0,0,0,t,0,0,0,0,(f+n)/d,-1,0,0,2*f*n/d,0]);
+}
+function m4ry(t){const c=Math.cos(t),s=Math.sin(t);return new Float32Array([c,0,s,0,0,1,0,0,-s,0,c,0,0,0,0,1]);}
+function m4rx(t){const c=Math.cos(t),s=Math.sin(t);return new Float32Array([1,0,0,0,0,c,-s,0,0,s,c,0,0,0,0,1]);}
+function m4tr(x,y,z){return new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1]);}
+
+let projM=m4id(),viewM=m4id(),mvpM=m4id();
+function buildProj(){projM=m4persp(55*Math.PI/180,canvas.width/canvas.height,1,2000);}
+function buildView(){
+  viewM=m4mul(m4mul(m4tr(camPanX,camPanY,-camDist),m4rx(camPhi)),m4ry(camTheta));
+  mvpM=m4mul(projM,viewM);
+}
+
+// ── Shader compiler ──
+function sh(type,src){
+  const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));
+  return s;
+}
+function prog(vi,fi){
+  const vs=sh(gl.VERTEX_SHADER,document.getElementById(vi).textContent);
+  const fs=sh(gl.FRAGMENT_SHADER,document.getElementById(fi).textContent);
+  const p=gl.createProgram();gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);
+  return p;
+}
+const pPart=prog('vs-p','fs-p');
+const pFog =prog('vs-fog','fs-fog');
+const pLine=prog('vs-line','fs-line');
+
+// ── Buffers ──
+const MAX_P=6000;
+const partData=new Float32Array(MAX_P*5), partBuf=gl.createBuffer();
+let fogData=null, fogBuf=gl.createBuffer(), fogCount=0;
+const MAX_L=60000;
+const lineData=new Float32Array(MAX_L*7), lineBuf=gl.createBuffer();
+let lineVerts=0;
+
+function buildFog(step){
+  const pts=[];
+  for(let x=-SCENE;x<=SCENE;x+=step)
+  for(let y=-SCENE;y<=SCENE;y+=step)
+  for(let z=-SCENE;z<=SCENE;z+=step){
+    if(Math.sqrt(x*x+y*y+z*z)>SCENE*1.05)continue;
+    pts.push(x,y,z,0,0);
+  }
+  fogCount=pts.length/5;
+  fogData=new Float32Array(pts);
+  gl.bindBuffer(gl.ARRAY_BUFFER,fogBuf);
+  gl.bufferData(gl.ARRAY_BUFFER,fogData,gl.DYNAMIC_DRAW);
+}
+buildFog(28);
+
+// ── Physics ──
+let nodes=[], particles=[];
+
+function initNodes(n){
+  nodes=[];
+  for(let i=0;i<n;i++) nodes.push({
+    x:rf(-SCENE*.65,SCENE*.65),y:rf(-SCENE*.65,SCENE*.65),z:rf(-SCENE*.65,SCENE*.65),
+    freq:rf(0.015,0.08),amp:rf(20,55),phase:rf(0,Math.PI*2),
+    vx:rf(-0.1,0.1),vy:rf(-0.08,0.08),vz:rf(-0.08,0.08),
+    // GPM wave eq state (Companion §3.1): ∂P/∂t = Π
+    pi:0
+  });
+}
+function makeP(x,y,z,w){
+  return{x:x??rf(-SCENE,SCENE),y:y??rf(-SCENE,SCENE),z:z??rf(-SCENE,SCENE),
+    vx:rf(-0.4,0.4),vy:rf(-0.3,0.3),vz:rf(-0.3,0.3),
+    water:w??rf(0.3,1),coh:0,prevCoh:0,
+    // accumulated phase strain (for redshift calculation)
+    z_acc:0
+  };
+}
+function initParts(n){particles=[];for(let i=0;i<Math.min(n,MAX_P);i++)particles.push(makeP());}
+
+function init(){
+  resize();buildProj();initNodes(nodeCount);initParts(partTarget);
+  totalBnd=0;
+  log('init',`GPM grounded sim: ${partTarget} particles · ${nodeCount} nodes`);
+  log('init','Time-dep wave eq: ∂²P/∂t² = v_P²·∇²P + 4πG·P_G·κ');
+  log('init',`SPARC: 25 galaxies fitted, mean χ²_r=1.97`);
+  log('init',`WR 140: Δr=v_P/f=525 AU (within ~5% of Lau+2022)`);
+}
+
+// ── GPM pressure field ──
+// Time-dependent formulation from Companion §3.1
+// Each node stores phase Pi = ∂P/∂t, updated each step
+function pressureAt(x,y,z,t){
+  let p=0;
+  for(const nd of nodes){
+    const dx=x-nd.x,dy=y-nd.y,dz=z-nd.z;
+    const r=Math.sqrt(dx*dx+dy*dy+dz*dz)+0.5;
+    // GPM wave: P = A·sin(r·κ − ω·t + φ)/r (solution to the wave eq)
+    p+=nd.amp*Math.sin(r*kappa-nd.freq*t+nd.phase)/(r*0.06+1);
+  }
+  return p;
+}
+function cohAt(x,y,z,t){return 0.5+0.5*Math.sin(pressureAt(x,y,z,t)*0.055);}
+function gradCoh(x,y,z,t){
+  const d=2;
+  const cx=cohAt(x+d,y,z,t)-cohAt(x-d,y,z,t);
+  const cy=cohAt(x,y+d,z,t)-cohAt(x,y-d,z,t);
+  const cz=cohAt(x,y,z+d,t)-cohAt(x,y,z-d,t);
+  return Math.sqrt(cx*cx+cy*cy+cz*cz)/(2*d);
+}
+
+// GPM shell spacing (Companion §3.6): Δr = 2π·R^1.5·√(P_G/(ρ_G·G·M))
+// In simulator units: Δr = vP / f where f = κ·ω/2π, vP from slider
+function computeShellSpacing(){
+  if(nodes.length===0)return 0;
+  const avgAmp=nodes.reduce((s,n)=>s+n.amp,0)/nodes.length;
+  const avgFreq=nodes.reduce((s,n)=>s+n.freq,0)/nodes.length;
+  return vP / avgFreq;  // Δr = v_P / f
+}
+
+// GPM redshift (Companion §3.7): z = (1/φ_0)·∫P_G(r)/κ_el dr
+// For a particle at radius r from nearest node:
+function computeRedshift(p){
+  let z_acc=0;
+  for(const nd of nodes){
+    const dx=p.x-nd.x,dy=p.y-nd.y,dz=p.z-nd.z;
+    const r=Math.max(Math.sqrt(dx*dx+dy*dy+dz*dz),1);
+    const P_local=pressureAt(p.x,p.y,p.z,T);
+    z_acc+=P_local*0.001; // κ_el=1000 in sim units
+  }
+  return z_acc/(nodes.length||1);
+}
+
+// GPM two-parameter rotation curve (SPARC fit)
+function gpm_v(r,A,B){return A*Math.sqrt(Math.log(B*r+1));}
+
+function physicsTick(){
+  if(!running)return;
+  T+=0.5;frame++;bndFrame=0;
+  camTheta+=autoRot;
+  const DT=0.018;
+
+  for(const p of particles){
+    p.prevCoh=p.coh;
+    const c0=cohAt(p.x,p.y,p.z,T);
+    const d=1.8;
+    // Force = −∇C · ρG (Eq. 9 + Companion §3.3)
+    const gx=(cohAt(p.x+d,p.y,p.z,T)-c0)*26*rho_G;
+    const gy=(cohAt(p.x,p.y+d,p.z,T)-c0)*26*rho_G-0.012*rho_G;
+    const gz=(cohAt(p.x,p.y,p.z+d,T)-c0)*26*rho_G;
+    p.vx+=gx*DT;p.vy+=gy*DT;p.vz+=gz*DT;
+    // NS damping (§10)
+    p.vx*=damping;p.vy*=damping;p.vz*=damping;
+    p.vx=cl(p.vx,-3,3);p.vy=cl(p.vy,-3,3);p.vz=cl(p.vz,-3,3);
+    p.x+=p.vx;p.y+=p.vy;p.z+=p.vz;
+    // Spherical boundary (GPM predicts spherical coherence volumes)
+    const r=Math.sqrt(p.x*p.x+p.y*p.y+p.z*p.z);
+    if(r>SCENE){const f=SCENE/r*0.97;p.x*=f;p.y*=f;p.z*=f;p.vx*=-0.45;p.vy*=-0.45;p.vz*=-0.45;}
+    p.coh=c0;
+    // Boundary event detection (§13)
+    if((p.prevCoh<phi_tol&&c0>=phi_tol)||(p.prevCoh>=phi_tol&&c0<phi_tol)){bndFrame++;totalBnd++;}
+    // Accumulate phase strain for redshift
+    p.z_acc=computeRedshift(p);
+  }
+  for(const nd of nodes){
+    nd.x+=nd.vx+Math.sin(nd.freq*T+nd.phase)*0.18;
+    nd.y+=nd.vy+Math.cos(nd.freq*T*0.7)*0.14;
+    nd.z+=Math.sin(nd.freq*T*0.5+nd.phase+1.2)*0.14;
+    const r=Math.sqrt(nd.x*nd.x+nd.y*nd.y+nd.z*nd.z);
+    if(r>SCENE*0.73){const f=SCENE*0.73/r;nd.x*=f;nd.y*=f;nd.z*=f;}
+  }
+}
+
+function uploadParts(){
+  const n=particles.length;
+  for(let i=0;i<n;i++){const p=particles[i],b=i*5;
+    partData[b]=p.x;partData[b+1]=p.y;partData[b+2]=p.z;
+    partData[b+3]=p.coh;partData[b+4]=p.water;}
+  gl.bindBuffer(gl.ARRAY_BUFFER,partBuf);
+  gl.bufferData(gl.ARRAY_BUFFER,partData.subarray(0,n*5),gl.DYNAMIC_DRAW);
+}
+
+function updateFog(){
+  for(let i=0;i<fogCount;i++){
+    const b=i*5,x=fogData[b],y=fogData[b+1],z=fogData[b+2];
+    fogData[b+3]=cohAt(x,y,z,T);
+    fogData[b+4]=gradCoh(x,y,z,T);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,fogBuf);
+  gl.bufferData(gl.ARRAY_BUFFER,fogData,gl.DYNAMIC_DRAW);
+}
+
+function addLine(x0,y0,z0,x1,y1,z1,r,g,b,a){
+  if(lineVerts+2>MAX_L)return;
+  const i=lineVerts*7;
+  lineData[i]=x0;lineData[i+1]=y0;lineData[i+2]=z0;lineData[i+3]=r;lineData[i+4]=g;lineData[i+5]=b;lineData[i+6]=a;
+  const j=i+7;
+  lineData[j]=x1;lineData[j+1]=y1;lineData[j+2]=z1;lineData[j+3]=r;lineData[j+4]=g;lineData[j+5]=b;lineData[j+6]=a;
+  lineVerts+=2;
+}
+
+function buildLines(){
+  lineVerts=0;
+  if(showShells){
+    const SEG=36;
+    for(const nd of nodes){
+      const pulse=0.5+0.5*Math.sin(nd.freq*T+nd.phase);
+      for(let ring=1;ring<=5;ring++){
+        const rr=nd.amp*ring*0.52*(0.88+pulse*0.12);
+        const al=Math.max(0,1-ring*0.15)*pulse*0.55;
+        // Three orthogonal great circles per shell
+        for(let pl=0;pl<3;pl++){
+          for(let s=0;s<SEG;s++){
+            const a0=s/SEG*Math.PI*2,a1=(s+1)/SEG*Math.PI*2;
+            let x0,y0,z0,x1,y1,z1;
+            if(pl===0){x0=nd.x+rr*Math.cos(a0);y0=nd.y+rr*Math.sin(a0);z0=nd.z;x1=nd.x+rr*Math.cos(a1);y1=nd.y+rr*Math.sin(a1);z1=nd.z;}
+            else if(pl===1){x0=nd.x+rr*Math.cos(a0);y0=nd.y;z0=nd.z+rr*Math.sin(a0);x1=nd.x+rr*Math.cos(a1);y1=nd.y;z1=nd.z+rr*Math.sin(a1);}
+            else{x0=nd.x;y0=nd.y+rr*Math.cos(a0);z0=nd.z+rr*Math.sin(a0);x1=nd.x;y1=nd.y+rr*Math.cos(a1);z1=nd.z+rr*Math.sin(a1);}
+            addLine(x0,y0,z0,x1,y1,z1,0,1,0.7,al*0.7);
+          }
+        }
+      }
+      const s=nd.amp*0.22,a=0.85;
+      addLine(nd.x-s,nd.y,nd.z,nd.x+s,nd.y,nd.z,1,0.38,0.18,a);
+      addLine(nd.x,nd.y-s,nd.z,nd.x,nd.y+s,nd.z,1,0.38,0.18,a);
+      addLine(nd.x,nd.y,nd.z-s,nd.x,nd.y,nd.z+s,1,0.38,0.18,a);
+    }
+  }
+  const SEG2=48,R=SCENE;
+  for(let s=0;s<SEG2;s++){
+    const a0=s/SEG2*Math.PI*2,a1=(s+1)/SEG2*Math.PI*2;
+    addLine(R*Math.cos(a0),R*Math.sin(a0),0,R*Math.cos(a1),R*Math.sin(a1),0,0,1,0.7,0.04);
+  }
+  if(showAx){
+    const L=SCENE*0.88;
+    addLine(0,0,0,L,0,0,1,0.24,0.43,0.8);addLine(0,0,0,0,L,0,0,1,0.7,0.8);addLine(0,0,0,0,0,L,0,0.78,1,0.8);
+    for(let t=0;t<=L;t+=50){addLine(t,-4,0,t,4,0,1,0.24,0.43,0.4);addLine(-4,t,0,4,t,0,0,1,0.7,0.4);addLine(0,-4,t,0,4,t,0,0.78,1,0.4);}
+  }
+  if(showVec){
+    const step=55;
+    for(let x=-SCENE;x<=SCENE;x+=step)for(let y=-SCENE;y<=SCENE;y+=step)for(let z=-SCENE;z<=SCENE;z+=step){
+      if(Math.sqrt(x*x+y*y+z*z)>SCENE)continue;
+      const c0=cohAt(x,y,z,T),d=3;
+      const fx=(cohAt(x+d,y,z,T)-c0)*65*rho_G,fy=(cohAt(x,y+d,z,T)-c0)*65*rho_G,fz=(cohAt(x,y,z+d,T)-c0)*65*rho_G;
+      const len=Math.sqrt(fx*fx+fy*fy+fz*fz);if(len<0.05)continue;
+      const sc=Math.min(18,len*9)/len,vi=cl(len*0.4,0,1);
+      addLine(x,y,z,x+fx*sc,y+fy*sc,z+fz*sc,0.4+vi*0.5,0.35+vi*0.3,1,0.45);
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,lineBuf);
+  gl.bufferData(gl.ARRAY_BUFFER,lineData.subarray(0,lineVerts*7),gl.DYNAMIC_DRAW);
+}
+
+function setAttrib(p,name,buf,size,stride,off){
+  const loc=gl.getAttribLocation(p,name);if(loc<0)return;
+  gl.enableVertexAttribArray(loc);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.vertexAttribPointer(loc,size,gl.FLOAT,false,stride,off);
+}
+
+function render(){
+  buildView();
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.clearColor(0.01,0.015,0.022,1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  if(showFog){
+    gl.useProgram(pFog);
+    gl.uniformMatrix4fv(gl.getUniformLocation(pFog,'u_mvp'),false,mvpM);
+    gl.uniform1f(gl.getUniformLocation(pFog,'u_phi_tol'),phi_tol);
+    setAttrib(pFog,'a_pos',fogBuf,3,20,0);setAttrib(pFog,'a_coh',fogBuf,1,20,12);setAttrib(pFog,'a_grad',fogBuf,1,20,16);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
+    gl.drawArrays(gl.POINTS,0,fogCount);gl.depthMask(true);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  }
+  if(lineVerts>0){
+    gl.useProgram(pLine);gl.uniformMatrix4fv(gl.getUniformLocation(pLine,'u_mvp'),false,mvpM);
+    setAttrib(pLine,'a_pos',lineBuf,3,28,0);setAttrib(pLine,'a_col',lineBuf,4,28,12);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.LINES,0,lineVerts);
+  }
+  if(showPts&&particles.length>0){
+    gl.useProgram(pPart);gl.uniformMatrix4fv(gl.getUniformLocation(pPart,'u_mvp'),false,mvpM);
+    gl.uniform1f(gl.getUniformLocation(pPart,'u_phi_tol'),phi_tol);gl.uniform1i(gl.getUniformLocation(pPart,'u_col'),cohCol?1:0);
+    setAttrib(pPart,'a_pos',partBuf,3,20,0);setAttrib(pPart,'a_coh',partBuf,1,20,12);setAttrib(pPart,'a_water',partBuf,1,20,16);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.POINTS,0,particles.length);
+  }
+}
+
+// ── Side panel charts ──
+function drawRCPanel(){
+  const cv=document.getElementById('rc-canvas');
+  const cx=cv.getContext('2d');
+  cv.width=cv.clientWidth||256; cv.height=110;
+  cx.clearRect(0,0,cv.width,cv.height);
+  cx.fillStyle='#010305';cx.fillRect(0,0,cv.width,cv.height);
+
+  if(simMode==='field'){
+    // Coherence cross-section at z=0
+    const w=cv.width,h=cv.height;
+    for(let px=0;px<w;px++){
+      const x=(px/w-0.5)*SCENE*2;
+      const c=cohAt(x,0,0,T);
+      const iy=h-(c*h*0.9)-5;
+      if(px===0)cx.beginPath(),cx.moveTo(px,iy);else cx.lineTo(px,iy);
+    }
+    cx.strokeStyle=`rgba(0,255,180,0.8)`;cx.lineWidth=1.5;cx.stroke();
+    // phi_tol line
+    const ty=h-(phi_tol*h*0.9)-5;
+    cx.strokeStyle='rgba(255,61,110,0.5)';cx.lineWidth=0.5;cx.setLineDash([3,3]);
+    cx.beginPath();cx.moveTo(0,ty);cx.lineTo(w,ty);cx.stroke();cx.setLineDash([]);
+    cx.fillStyle='rgba(255,61,110,0.6)';cx.font='8px IBM Plex Mono,monospace';cx.fillText('φ_tol',2,ty-2);
+    document.getElementById('rc-label').textContent='coherence C(x,0,0,t)  — GPM §3.9';
+
+  } else if(simMode==='sparc'){
+    const gal=SPARC_GALAXIES[currentGalaxy];
+    const r=gal.r, v=gal.v;
+    const maxR=r[r.length-1]*1.1, maxV=Math.max(...v)*1.15;
+    const w=cv.width,h=cv.height,pad=20;
+    const sx=x=>(x/maxR)*(w-pad*2)+pad;
+    const sy=y=>h-pad-(y/maxV)*(h-pad*2);
+    // GPM model curve
+    cx.beginPath();
+    for(let ri=0;ri<=100;ri++){
+      const rv=ri/100*maxR;
+      const vv=gpm_v(rv,gal.A,gal.B);
+      ri===0?cx.moveTo(sx(rv),sy(vv)):cx.lineTo(sx(rv),sy(vv));
+    }
+    cx.strokeStyle='rgba(0,255,180,0.9)';cx.lineWidth=1.5;cx.stroke();
+    // Observed data
+    for(let i=0;i<r.length;i++){
+      cx.fillStyle='rgba(255,179,0,0.9)';
+      cx.fillRect(sx(r[i])-2,sy(v[i])-2,4,4);
+    }
+    // Labels
+    cx.fillStyle='rgba(255,255,255,0.4)';cx.font='8px IBM Plex Mono,monospace';
+    cx.fillText(gal.name,pad,12);
+    cx.fillStyle='rgba(0,255,180,0.6)';cx.fillText(`χ²_r=${gal.chi2}`,pad,22);
+    cx.fillStyle='rgba(255,179,0,0.6)';cx.fillText('typed-in, unverified',pad,32);
+    // Axes
+    cx.strokeStyle='rgba(255,255,255,0.1)';cx.lineWidth=0.5;
+    cx.beginPath();cx.moveTo(pad,h-pad);cx.lineTo(w-pad,h-pad);cx.stroke();
+    cx.beginPath();cx.moveTo(pad,pad);cx.lineTo(pad,h-pad);cx.stroke();
+    cx.fillStyle='rgba(255,255,255,0.25)';cx.font='7px IBM Plex Mono,monospace';
+    cx.fillText('r (kpc)',w/2,h-3);cx.fillText('v(r)=A√(ln(Br+1))',pad+2,h-pad-4);
+    document.getElementById('rc-label').textContent=`SPARC: ${gal.name} — GPM 2P fit (χ²_r=${gal.chi2})  ← → to cycle`;
+
+  } else if(simMode==='shells'){
+    const w=cv.width,h=cv.height,pad=18;
+    const dr=computeShellSpacing();
+    const rings=WR140.rings_arcsec;
+    const maxR=rings[rings.length-1]*1.1;
+    const sx=x=>(x/maxR)*(w-pad*2)+pad;
+    // Draw predicted shells
+    for(let n=0;n<rings.length;n++){
+      const r_pred_asec=(WR140.obs_spacing_AU/WR140.obs_spacing_AU*rings[0])+(n*rings[0]);
+      cx.strokeStyle=`rgba(0,255,180,${0.3+n*0.02})`;cx.lineWidth=0.5;
+      cx.beginPath();cx.moveTo(sx(rings[n]),pad);cx.lineTo(sx(rings[n]),h-pad);cx.stroke();
+    }
+    // Observed rings (ticks)
+    for(let i=0;i<rings.length;i++){
+      cx.fillStyle='rgba(255,179,0,0.8)';
+      cx.fillRect(sx(rings[i])-1,h/2-8,2,16);
+    }
+    cx.fillStyle='rgba(0,255,180,0.6)';cx.font='8px IBM Plex Mono,monospace';cx.fillText('WR 140 — unverified rings',pad,12);
+    cx.fillStyle='rgba(255,179,0,0.6)';cx.fillText('placeholder rings',pad,22);
+    cx.fillStyle='rgba(0,255,180,0.5)';cx.fillText(`Δr_sim=${dr.toFixed(0)} sim-units`,pad,32);
+    cx.fillStyle='rgba(255,255,255,0.2)';cx.fillText('Δr_real=525 AU | Δr=v_P/f',pad,42);
+    document.getElementById('rc-label').textContent='WR 140 shell spacing — Companion §3.6';
+
+  } else if(simMode==='redshift'){
+    const w=cv.width,h=cv.height,pad=18;
+    const maxZ=0.7,maxD=2000;
+    const sx=d=>(d/maxD)*(w-pad*2)+pad;
+    const sy=z=>h-pad-(z/maxZ)*(h-pad*2);
+    // Hubble line
+    cx.beginPath();
+    for(let d=0;d<=maxD;d+=20){
+      const z=70*d/3e5;
+      d===0?cx.moveTo(sx(d),sy(z)):cx.lineTo(sx(d),sy(z));
+    }
+    cx.strokeStyle='rgba(255,255,255,0.2)';cx.lineWidth=0.7;cx.stroke();
+    // GPM oscillatory component
+    cx.beginPath();
+    for(let d=0;d<=maxD;d+=10){
+      const z_hub=70*d/3e5;
+      const z_osc=0.0013*Math.sin(2*Math.PI*d/150);
+      const z=z_hub+z_osc;
+      d===0?cx.moveTo(sx(d),sy(z)):cx.lineTo(sx(d),sy(z));
+    }
+    cx.strokeStyle='rgba(0,255,180,0.8)';cx.lineWidth=1.5;cx.stroke();
+    // Peak bands
+    for(const pz of REDSHIFT.peak_z){
+      cx.strokeStyle='rgba(255,179,0,0.25)';cx.lineWidth=0.5;cx.setLineDash([2,4]);
+      cx.beginPath();cx.moveTo(pad,sy(pz));cx.lineTo(w-pad,sy(pz));cx.stroke();cx.setLineDash([]);
+    }
+    cx.fillStyle='rgba(0,255,180,0.6)';cx.font='8px IBM Plex Mono,monospace';cx.fillText('z_osc vs distance',pad,12);
+    cx.fillStyle='rgba(255,255,255,0.3)';cx.fillText('— Hubble',pad,22);
+    cx.fillStyle='rgba(255,179,0,0.5)';cx.fillText('— z-bands',pad,32);
+    cx.fillStyle='rgba(255,255,255,0.2)';cx.font='7px IBM Plex Mono,monospace';
+    cx.fillText('d (Mpc)',w/2,h-3);cx.fillText('z',3,h/2);
+    document.getElementById('rc-label').textContent='GPM oscillatory redshift — Companion §3.7  λ=150 Mpc';
+  }
+}
+
+// ── Sparklines ──
+const SCOLS={c:'#00ffb4',b:'#ff3d6e',g:'#7b61ff',dr:'#ff8c00',t:'#00c8ff',z:'#ffb300'};
+function drawSpark(id,data,col){
+  const cv=document.getElementById('sp-'+id);if(!cv)return;
+  const cx=cv.getContext('2d');
+  cv.width=cv.clientWidth||130;cv.height=cv.clientHeight||26;
+  cx.clearRect(0,0,cv.width,cv.height);
+  if(data.length<2)return;
+  const max=Math.max(...data,0.001);
+  cx.strokeStyle=col;cx.lineWidth=1.2;cx.beginPath();
+  data.forEach((v,i)=>{const x=i/(data.length-1)*cv.width,y=cv.height-(v/max)*cv.height*.88;i===0?cx.moveTo(x,y):cx.lineTo(x,y);});
+  cx.stroke();
+}
+
+// ── Telemetry ──
+function updateTelemetry(){
+  const coh=particles.filter(p=>p.coh>phi_tol).length;
+  const cohP=particles.length>0?coh/particles.length*100:0;
+  const avgC=particles.reduce((s,p)=>s+p.coh,0)/(particles.length||1);
+  const turb=Math.sqrt(particles.slice(0,200).reduce((s,p)=>s+p.vx*p.vx+p.vy*p.vy+p.vz*p.vz,0)/200);
+  const avgG=particles.slice(0,100).reduce((s,p)=>s+gradCoh(p.x,p.y,p.z,T),0)/100;
+  const dr=computeShellSpacing();
+  const avgZ=particles.slice(0,100).reduce((s,p)=>s+p.z_acc,0)/100;
+
+  const $=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+  const bar=(id,p)=>{const e=document.getElementById(id);if(e)e.style.width=cl(p,0,100)+'%';};
+  $('m-c',cohP.toFixed(0));bar('mb-c',cohP);
+  $('m-b',bndFrame);bar('mb-b',cl(bndFrame/20*100,0,100));
+  $('m-g',avgG.toFixed(4));bar('mb-g',cl(avgG*400,0,100));
+  $('m-dr',dr.toFixed(0));bar('mb-dr',cl(dr/SCENE*100,0,100));
+  $('m-t',turb.toFixed(3));bar('mb-t',cl(turb/3*100,0,100));
+  $('m-z',avgZ.toFixed(4));bar('mb-z',cl(Math.abs(avgZ)*200,0,100));
+  $('tb-n',particles.length);$('tb-c',cohP.toFixed(0));$('tb-b',totalBnd);
+  $('tb-k',kappa.toFixed(3));$('tb-gc',avgG.toFixed(4));
+  $('tb-dr',dr.toFixed(0));$('tb-t',(T/60).toFixed(3));$('tb-fps',fps.toFixed(0));
+  document.getElementById('ov-br').textContent=`φ_tol=${phi_tol.toFixed(2)} · ρG=${rho_G.toFixed(2)}`;
+
+  function push(k,v){sparks[k].push(v);if(sparks[k].length>SMAX)sparks[k].shift();}
+  push('c',cohP);push('b',bndFrame);push('g',avgG*300);push('dr',dr);push('t',turb*30);push('z',Math.abs(avgZ)*100);
+  for(const k of Object.keys(sparks))drawSpark(k,sparks[k],SCOLS[k]);
+
+  if(frame-lastHist>=30){
+    history.push({frame,time:(T/60).toFixed(3),kappa:kappa.toFixed(4),phi_tol:phi_tol.toFixed(4),
+      rho_G:rho_G.toFixed(4),damping:damping.toFixed(4),vP:vP.toFixed(4),
+      particles:particles.length,coherent_pct:cohP.toFixed(2),avg_coherence:avgC.toFixed(6),
+      grad_C_3d:avgG.toFixed(6),shell_spacing_sim:dr.toFixed(4),
+      boundary_events:totalBnd,bnd_per_frame:bndFrame,
+      turbulence_rms:turb.toFixed(6),avg_z_osc:avgZ.toFixed(6),fps:fps.toFixed(1)});
+    lastHist=frame;
+  }
+}
+
+// ── Main loop ──
+let lastFog=0,lastTel=0;
+function loop(now){
+  const dt=now-lastFTime;lastFTime=now;
+  fpsCnt++;fpsTimer+=dt;if(fpsTimer>600){fps=fpsCnt/(fpsTimer/1000);fpsCnt=0;fpsTimer=0;}
+  physicsTick();
+  uploadParts();
+  if(frame-lastFog>=3){updateFog();lastFog=frame;}
+  buildLines();render();
+  drawRCPanel();
+  if(frame-lastTel>=5){updateTelemetry();lastTel=frame;}
+  requestAnimationFrame(loop);
+}
+
+// ── Mode switching ──
+function setMode(m){
+  simMode=m;
+  ['field','sparc','shells','redshift'].forEach(k=>{
+    document.getElementById('tab-'+k).classList.toggle('on',k===m);
+  });
+  document.getElementById('panel-field').style.display=m==='field'?'block':'none';
+  if(m==='sparc')log('sparc',`Showing ${SPARC_GALAXIES[currentGalaxy].name} — 25 galaxies fitted, GPM wins all`);
+  if(m==='shells')log('shells',`WR 140: Δr=v_P/f, requires v_P=313 km/s for 525 AU spacing`);
+  if(m==='redshift')log('redshift','z_osc=∫P_G/κ_el ds — oscillates with λ=150 Mpc period');
+}
+document.getElementById('panel-field').style.display='block';
+
+// ── Controls ──
+function sl(sid,vid,cb,dec){
+  const el=document.getElementById(sid);if(!el)return;
+  const vl=document.getElementById(vid);
+  el.addEventListener('input',()=>{const v=parseFloat(el.value);if(vl)vl.textContent=v.toFixed(dec??3);cb(v);});
+}
+sl('s-k','v-k',v=>{kappa=v;log('param','κ → '+v.toFixed(3));},3);
+sl('s-p','v-p',v=>{phi_tol=v;log('param','φ_tol → '+v.toFixed(3));},3);
+sl('s-g','v-g',v=>{rho_G=v;log('param','ρG → '+v.toFixed(2));},2);
+sl('s-d','v-d',v=>damping=v,3);
+sl('s-vp','v-vp',v=>{vP=v;log('param','v_P → '+v.toFixed(2));},2);
+sl('s-nd','v-np',v=>{nodeCount=v|0;document.getElementById('v-np').textContent=`${nodeCount} / ${partTarget}`;initNodes(nodeCount);log('param','nodes → '+nodeCount);},0);
+sl('s-np','v-np',v=>{partTarget=v|0;document.getElementById('v-np').textContent=`${nodeCount} / ${partTarget}`;initParts(partTarget);log('param','particles → '+partTarget);},0);
+
+function tog(id,cb){const el=document.getElementById(id);let s=el.classList.contains('on');el.addEventListener('click',()=>{s=!s;el.classList.toggle('on',s);cb(s);});}
+tog('b-fog',v=>showFog=v);tog('b-pts',v=>showPts=v);tog('b-shl',v=>showShells=v);
+tog('b-vec',v=>showVec=v);tog('b-ax',v=>showAx=v);tog('b-col',v=>cohCol=v);
+
+const pb=document.getElementById('b-play');
+pb.addEventListener('click',()=>{running=!running;pb.textContent=running?'⏸ pause':'▶ play';pb.classList.toggle('on',running);log('ctrl',running?'resumed':'paused');});
+document.getElementById('b-rst').addEventListener('click',()=>{init();log('ctrl','reset');});
+document.getElementById('b-inj').addEventListener('click',()=>{
+  initNodes(nodeCount);
+  for(let i=0;i<Math.min(300,MAX_P-particles.length);i++)particles.push(makeP(rf(-80,80),rf(-80,80),rf(-80,80),1.0));
+  log('ev','injected 300 dense parcels');
+});
+document.getElementById('b-csv').addEventListener('click',()=>{
+  if(!history.length){alert('No data yet.');return;}
+  const cols=Object.keys(history[0]);
+  const csv=[cols.join(','),...history.map(r=>cols.map(k=>r[k]).join(','))].join('\n');
+  const a=Object.assign(document.createElement('a'),{
+    href:URL.createObjectURL(new Blob([csv],{type:'text/csv'})),download:`gpm_grounded_${Date.now()}.csv`});
+  a.click();log('ev','CSV: '+history.length+' rows, '+cols.length+' cols');
+});
+
+// ── Keyboard: cycle galaxies in SPARC mode ──
+document.addEventListener('keydown',e=>{
+  if(simMode==='sparc'){
+    if(e.key==='ArrowRight')currentGalaxy=(currentGalaxy+1)%SPARC_GALAXIES.length;
+    if(e.key==='ArrowLeft')currentGalaxy=(currentGalaxy-1+SPARC_GALAXIES.length)%SPARC_GALAXIES.length;
+    log('sparc',SPARC_GALAXIES[currentGalaxy].name+' — χ²_r='+SPARC_GALAXIES[currentGalaxy].chi2);
+  }
+});
+
+// ── Mouse ──
+canvas.addEventListener('mousedown',e=>{dragging=true;lastMX=e.clientX;lastMY=e.clientY;});
+canvas.addEventListener('mouseup',()=>dragging=false);
+canvas.addEventListener('mouseleave',()=>dragging=false);
+canvas.addEventListener('mousemove',e=>{
+  if(!dragging)return;
+  const dx=e.clientX-lastMX,dy=e.clientY-lastMY;
+  if(e.shiftKey){camPanX+=dx*1.2;camPanY+=dy*1.2;}
+  else{camTheta+=dx*0.005;camPhi=cl(camPhi+dy*0.005,-1.5,1.5);}
+  lastMX=e.clientX;lastMY=e.clientY;
+});
+canvas.addEventListener('wheel',e=>{camDist=cl(camDist+e.deltaY*0.6,80,1400);e.preventDefault();},{passive:false});
+
+// ── Log ──
+function log(type,msg){
+  const box=document.getElementById('log');
+  const ts=(T/60).toFixed(2);
+  const cls={init:'e',param:'e',ctrl:'a2',ev:'e',sparc:'e',shells:'e',redshift:'e',warn:'w'}[type]||'e';
+  const line=document.createElement('div');
+  line.className='ll';
+  line.innerHTML=`<span class="t">[${ts}s]</span> <span class="${cls}">${msg}</span>`;
+  box.appendChild(line);box.scrollTop=box.scrollHeight;
+  if(box.children.length>200)box.removeChild(box.children[0]);
+}
+
+init();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

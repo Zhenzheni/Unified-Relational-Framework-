@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Torus flow toy</title>
+<style>
+  :root {
+    --bg: #0E1116;
+    --panel: #161A21;
+    --panel-2: #1D222B;
+    --border: rgba(255,255,255,0.08);
+    --border-strong: rgba(255,255,255,0.16);
+    --text: #E7E6E0;
+    --text-dim: #9A9890;
+    --text-faint: #66645D;
+    --accent-coral: #D85A30;
+    --accent-coral-dark: #993C1D;
+    --accent-blue: #378ADD;
+    --accent-blue-dark: #0C447C;
+    --accent-green: #639922;
+    --accent-green-dark: #3B6D11;
+    --accent-purple: #7F77DD;
+    --accent-purple-dark: #534AB7;
+    --mono: 'SF Mono', 'Consolas', 'Menlo', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    padding: 32px 20px 60px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  header { margin-bottom: 28px; }
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0 0 6px;
+    letter-spacing: -0.01em;
+  }
+  .subtitle {
+    font-size: 13px;
+    color: var(--text-dim);
+    line-height: 1.6;
+    margin: 0;
+    max-width: 58ch;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .panel-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    margin: 0 0 14px;
+  }
+  .control-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .control-row:last-child { margin-bottom: 0; }
+  .control-row label {
+    font-size: 13px;
+    color: var(--text-dim);
+    min-width: 124px;
+    flex-shrink: 0;
+  }
+  input[type="range"] {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 3px;
+    background: var(--border-strong);
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 15px; height: 15px;
+    border-radius: 50%;
+    background: var(--text);
+    cursor: pointer;
+    border: 2px solid var(--bg);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 15px; height: 15px;
+    border-radius: 50%;
+    background: var(--text);
+    cursor: pointer;
+    border: 2px solid var(--bg);
+  }
+  .control-row .val {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 40px;
+    text-align: right;
+    color: var(--text);
+  }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  button {
+    font-family: var(--sans);
+    font-size: 13px;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: #242A35; border-color: rgba(255,255,255,0.26); }
+  button:active { transform: scale(0.98); }
+  button.primary { border-color: rgba(127,119,221,0.5); color: #C2BDF2; }
+  button.primary:hover { background: rgba(127,119,221,0.12); }
+
+  .legend {
+    display: flex; gap: 16px; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-dim);
+    margin: 14px 0 0;
+  }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+  .scene-wrap { display: flex; justify-content: center; padding: 8px 0 4px; }
+  svg { display: block; max-width: 100%; height: auto; }
+
+  .status-bar {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--panel-2);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border-strong); flex-shrink: 0; }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .metric-card {
+    background: var(--panel-2);
+    border-radius: 8px;
+    padding: 10px 13px;
+  }
+  .metric-label { font-size: 10.5px; color: var(--text-faint); margin: 0 0 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .metric-val { font-family: var(--mono); font-size: 14px; font-weight: 600; margin: 0; color: var(--text); }
+
+  .body-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  @media (max-width: 480px) { .body-cards { grid-template-columns: 1fr; } }
+  .body-card { background: var(--panel-2); border-radius: 8px; padding: 12px 14px; }
+  .body-card .name { font-size: 12px; font-weight: 600; margin: 0 0 8px; }
+  .body-card .row { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-dim); padding: 3px 0; }
+  .body-card .row b { color: var(--text); font-family: var(--mono); font-weight: 600; }
+
+  .log-box {
+    max-height: 200px;
+    overflow-y: auto;
+    background: var(--panel-2);
+    border-radius: 8px;
+    padding: 4px 14px;
+  }
+  .log-entry {
+    font-size: 12px;
+    color: var(--text-dim);
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.5;
+  }
+  .log-entry:last-child { border-bottom: none; }
+  .log-entry .n { color: var(--text); font-family: var(--mono); font-weight: 600; }
+  .log-empty { font-size: 12px; color: var(--text-faint); padding: 14px 0; }
+
+  .note {
+    font-size: 12.5px;
+    color: var(--text-faint);
+    line-height: 1.65;
+    margin: 14px 0 0;
+  }
+  .note.caution { color: #B08D6C; }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Torus flow toy</h1>
+    <p class="subtitle">A left/right-handed toroidal + poloidal fluid model, with a free-floating particle, an embedded near-center observer with a limited visibility radius, and a log of every pass between them. Exploratory physics toy — not a fit to any measured trajectory data.</p>
+  </header>
+
+  <div class="panel">
+    <p class="panel-title">Controls</p>
+    <div class="control-row">
+      <label for="omegaT">Toroidal rate</label>
+      <input type="range" id="omegaT" min="-100" max="100" value="60" step="1">
+      <span class="val" id="omegaT-out">60%</span>
+    </div>
+    <div class="control-row">
+      <label for="omegaP">Poloidal rate</label>
+      <input type="range" id="omegaP" min="-100" max="100" value="40" step="1">
+      <span class="val" id="omegaP-out">40%</span>
+    </div>
+    <div class="control-row">
+      <label for="coupling">Shell coupling</label>
+      <input type="range" id="coupling" min="0" max="100" value="30" step="1">
+      <span class="val" id="coupling-out">30%</span>
+    </div>
+    <div class="control-row">
+      <label for="visRadius">Visibility radius</label>
+      <input type="range" id="visRadius" min="10" max="80" value="34" step="1">
+      <span class="val" id="visRadius-out">34</span>
+    </div>
+    <div class="btn-row">
+      <button id="dropBtn" class="primary">Drop both bodies</button>
+      <button id="clearBtn">Clear trails and log</button>
+      <button id="resetBtn">Reset all</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="legend">
+      <span><span class="dot" style="background:#D85A30"></span>particle, upper</span>
+      <span><span class="dot" style="background:#378ADD"></span>particle, lower</span>
+      <span><span class="dot" style="background:#639922"></span>observer, upper</span>
+      <span><span class="dot" style="background:#7F77DD"></span>observer, lower</span>
+    </div>
+
+    <div class="scene-wrap">
+      <svg id="scene" width="480" height="420" viewBox="0 0 480 420">
+        <g id="torusGroup"></g>
+        <path id="trailUpper" fill="none" stroke="#D85A30" stroke-width="1.3" opacity="0.85"/>
+        <path id="trailLower" fill="none" stroke="#378ADD" stroke-width="1.3" opacity="0.85"/>
+        <path id="obsTrailUpper" fill="none" stroke="#639922" stroke-width="1.3" opacity="0.85"/>
+        <path id="obsTrailLower" fill="none" stroke="#7F77DD" stroke-width="1.3" opacity="0.85"/>
+        <circle id="visBubble" r="34" fill="#7F77DD" opacity="0.14" stroke="#9A92EE" stroke-width="0.75" stroke-dasharray="3 3" style="display:none"/>
+        <circle id="particleDot" r="5.5" fill="#D85A30" stroke="#993C1D" stroke-width="1" style="display:none"/>
+        <circle id="observerDot" r="5.5" fill="#639922" stroke="#3B6D11" stroke-width="1" style="display:none"/>
+      </svg>
+    </div>
+
+    <div class="status-bar">
+      <span class="status-dot" id="visStatusDot"></span>
+      <span id="visStatusText">Particle not yet dropped</span>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric-card"><p class="metric-label">Toroidal</p><p class="metric-val" id="tHand">LH</p></div>
+      <div class="metric-card"><p class="metric-label">Poloidal</p><p class="metric-val" id="pHand">LH</p></div>
+      <div class="metric-card"><p class="metric-label">Separation</p><p class="metric-val" id="separationAmt">0%</p></div>
+      <div class="metric-card"><p class="metric-label">Passes logged</p><p class="metric-val" id="passCount">0</p></div>
+    </div>
+
+    <div class="body-cards">
+      <div class="body-card">
+        <p class="name" style="color:#E0855F">Particle (outer)</p>
+        <div class="row"><span>Local flow speed</span><b id="pSpeed">0%</b></div>
+        <div class="row"><span>Radial distance</span><b id="pRadius">0%</b></div>
+        <div class="row"><span>Current side</span><b id="pSide">—</b></div>
+        <div class="row"><span>Orbits done</span><b id="pOrbits">0</b></div>
+      </div>
+      <div class="body-card">
+        <p class="name" style="color:#8FBF4F">Observer (embedded)</p>
+        <div class="row"><span>Local flow speed</span><b id="oSpeed">0%</b></div>
+        <div class="row"><span>Radial distance</span><b id="oRadius">0%</b></div>
+        <div class="row"><span>Current side</span><b id="oSide">—</b></div>
+        <div class="row"><span>Orbits done</span><b id="oOrbits">0</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <p class="panel-title">Visibility pass log (most recent first)</p>
+    <div class="log-box" id="passLog">
+      <p class="log-empty">No passes yet — drop both bodies and let the particle's spiral carry it through the observer's visibility radius.</p>
+    </div>
+    <p class="note">The observer sees the particle only when it is physically within the dashed visibility radius around the observer's marker — pure distance, no direction or side restriction. Each entry/exit is logged with the bearing it crossed at (as a clock position relative to the observer), each body's side at exit, and the pass duration.</p>
+  </div>
+
+  <div class="panel">
+    <p class="note">Two independent rotations are in play: toroidal (long way around the ring) and poloidal (short way around the tube). Set a handedness for each and it stays fixed — angular momentum doesn't spontaneously flip it. Their combination drives a reactive shell counter-spin and, when the two axes are misaligned, a slow gyroscopic precession of the whole torus. The particle moves with both rotations at once, tracing a spiral on the tube surface; the observer starts near the system's geometric center, where local flow is naturally weaker, so it drifts rather than sweeps — not because it's exempt from the flow, only because of where it sits.</p>
+    <p class="note caution">This is a toy for building physical intuition about rotating-fluid coupling, gyroscopic effects, and momentum conservation. It is not a fit to, or evidence for, any model of real measured trajectories (interstellar objects or otherwise) — it has more free parameters than any small real dataset could meaningfully constrain, so it can be tuned to superficially resemble many different patterns without that resemblance being meaningful.</p>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const cx=240, cy=200;
+  const R=140;
+  const tubeR=46;
+  const torusGroup = document.getElementById('torusGroup');
+  const trailUpper = document.getElementById('trailUpper');
+  const trailLower = document.getElementById('trailLower');
+  const obsTrailUpper = document.getElementById('obsTrailUpper');
+  const obsTrailLower = document.getElementById('obsTrailLower');
+  const particleDot = document.getElementById('particleDot');
+  const observerDot = document.getElementById('observerDot');
+  const visBubble = document.getElementById('visBubble');
+  const visStatusDot = document.getElementById('visStatusDot');
+  const visStatusText = document.getElementById('visStatusText');
+  const passLogEl = document.getElementById('passLog');
+  const passCountEl = document.getElementById('passCount');
+
+  const omegaTSlider = document.getElementById('omegaT');
+  const omegaPSlider = document.getElementById('omegaP');
+  const couplingSlider = document.getElementById('coupling');
+  const visRadiusSlider = document.getElementById('visRadius');
+  const omegaTOut = document.getElementById('omegaT-out');
+  const omegaPOut = document.getElementById('omegaP-out');
+  const couplingOut = document.getElementById('coupling-out');
+  const visRadiusOut = document.getElementById('visRadius-out');
+  const tHandEl = document.getElementById('tHand');
+  const pHandEl = document.getElementById('pHand');
+  const separationEl = document.getElementById('separationAmt');
+  const dropBtn = document.getElementById('dropBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const resetBtn = document.getElementById('resetBtn');
+
+  const pSpeedEl=document.getElementById('pSpeed'), pRadiusEl=document.getElementById('pRadius'), pSideEl=document.getElementById('pSide'), pOrbitsEl=document.getElementById('pOrbits');
+  const oSpeedEl=document.getElementById('oSpeed'), oRadiusEl=document.getElementById('oRadius'), oSideEl=document.getElementById('oSide'), oOrbitsEl=document.getElementById('oOrbits');
+
+  function updateHandLabels(){
+    const ot = parseFloat(omegaTSlider.value);
+    const op = parseFloat(omegaPSlider.value);
+    tHandEl.textContent = ot===0?'still':(ot>0?'LH':'RH');
+    pHandEl.textContent = op===0?'still':(op>0?'LH':'RH');
+  }
+  updateHandLabels();
+  omegaTSlider.addEventListener('input',()=>{omegaTOut.textContent=omegaTSlider.value+'%';updateHandLabels();});
+  omegaPSlider.addEventListener('input',()=>{omegaPOut.textContent=omegaPSlider.value+'%';updateHandLabels();});
+  couplingSlider.addEventListener('input',()=>{couplingOut.textContent=couplingSlider.value+'%';});
+  visRadiusSlider.addEventListener('input',()=>{
+    visRadiusOut.textContent=visRadiusSlider.value;
+    visBubble.setAttribute('r', visRadiusSlider.value);
+  });
+  visBubble.setAttribute('r', visRadiusSlider.value);
+
+  let shellRoll = 0;
+  let precessAngle = 0;
+  let precessRadius = 0;
+  let particle = null;
+  let observer = null;
+  let trailSegments = [];
+  let obsTrailSegments = [];
+  let currentSeg = null;
+  let obsCurrentSeg = null;
+  let t = 0;
+  let frameCount = 0;
+
+  let wasVisible = false;
+  let passStartFrame = 0;
+  let passStartBearingLabel = '';
+  let passLog = [];
+
+  function project(toroidalAng, poloidalAng, radialFrac, tilt, rollOffset){
+    const localX = (tubeR*radialFrac)*Math.cos(poloidalAng);
+    const localZ = (tubeR*radialFrac)*Math.sin(poloidalAng);
+    const ringAng = toroidalAng + rollOffset;
+    const baseX = (R+localX)*Math.cos(ringAng);
+    const baseY0 = (R+localX)*Math.sin(ringAng);
+    const baseZ = localZ;
+    const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+    const y2 = baseY0*cosT - baseZ*sinT;
+    const z2 = baseY0*sinT + baseZ*cosT;
+    return { x: cx+baseX, y: cy+y2*0.55, depth: z2 };
+  }
+
+  function drawTorus(tilt, rollOffset){
+    torusGroup.innerHTML = '';
+    const nSeg = 36, nTube = 14;
+    const cells = [];
+    for (let i=0;i<nSeg;i++){
+      const a0 = (i/nSeg)*Math.PI*2, a1 = ((i+1)/nSeg)*Math.PI*2;
+      for (let j=0;j<nTube;j++){
+        const b0=(j/nTube)*Math.PI*2, b1=((j+1)/nTube)*Math.PI*2;
+        const p1=project(a0,b0,1,tilt,rollOffset), p2=project(a1,b0,1,tilt,rollOffset);
+        const p3=project(a1,b1,1,tilt,rollOffset), p4=project(a0,b1,1,tilt,rollOffset);
+        const avgDepth=(p1.depth+p2.depth+p3.depth+p4.depth)/4;
+        cells.push({p1,p2,p3,p4,depth:avgDepth,b0});
+      }
+    }
+    cells.sort((a,b)=>a.depth-b.depth);
+    cells.forEach(c=>{
+      const lightness = 0.5+0.5*Math.sin(c.b0+Math.PI/2);
+      const shade = Math.round(40+lightness*55);
+      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d',`M ${c.p1.x.toFixed(1)} ${c.p1.y.toFixed(1)} L ${c.p2.x.toFixed(1)} ${c.p2.y.toFixed(1)} L ${c.p3.x.toFixed(1)} ${c.p3.y.toFixed(1)} L ${c.p4.x.toFixed(1)} ${c.p4.y.toFixed(1)} Z`);
+      path.setAttribute('fill', `rgb(${shade-10},${shade},${Math.min(255,shade+55)})`);
+      path.setAttribute('opacity', '0.9');
+      path.setAttribute('stroke', 'rgba(255,255,255,0.05)');
+      path.setAttribute('stroke-width','0.5');
+      torusGroup.appendChild(path);
+    });
+  }
+
+  function normAngle(a){ a = a % (Math.PI*2); if (a<0) a += Math.PI*2; return a; }
+
+  function rebuildTrail(segments, upperPath, lowerPath){
+    const upperD=[], lowerD=[];
+    segments.forEach(seg=>{
+      if (seg.pts.length<2) return;
+      const d = 'M '+seg.pts.map(p=>`${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' L ');
+      if (seg.side==='upper') upperD.push(d); else lowerD.push(d);
+    });
+    upperPath.setAttribute('d', upperD.join(' '));
+    lowerPath.setAttribute('d', lowerD.join(' '));
+  }
+
+  function stepBody(body, ot, op, radialFrac, tilt, rollOffset){
+    const localFlowFactor = radialFrac;
+    body.toroidalAng += ot*0.025*localFlowFactor;
+    body.poloidalAng += op*0.04*localFlowFactor;
+    const polNorm = normAngle(body.poloidalAng);
+    const side = (polNorm < Math.PI) ? 'upper' : 'lower';
+    const pos = project(body.toroidalAng, body.poloidalAng, radialFrac, tilt, rollOffset);
+    const speed = Math.hypot(ot,op)*localFlowFactor;
+    body.totalAngle = (body.totalAngle||0) + Math.abs(ot*0.025*localFlowFactor);
+    const orbits = Math.floor(body.totalAngle/(Math.PI*2));
+    return { pos, side, speed, orbits };
+  }
+
+  function bearingLabel(dx, dy){
+    let ang = Math.atan2(-dy, dx) * 180/Math.PI;
+    if (ang<0) ang += 360;
+    const clockPos = Math.round(((90-ang+360)%360)/30) || 12;
+    return clockPos + " o'clock";
+  }
+
+  function addLogEntry(text){
+    passLog.unshift(text);
+    if (passLog.length>40) passLog.pop();
+    passCountEl.textContent = String(passLog.length);
+    passLogEl.innerHTML = passLog.map(t=>`<p class="log-entry">${t}</p>`).join('');
+  }
+
+  function frame(){
+    t += 0.016;
+    frameCount++;
+    const ot = parseFloat(omegaTSlider.value)/100;
+    const op = parseFloat(omegaPSlider.value)/100;
+    const coupling = parseFloat(couplingSlider.value)/100;
+    const visR = parseFloat(visRadiusSlider.value);
+
+    const internalMomentum = Math.hypot(ot, op);
+    const counterSpin = -internalMomentum*coupling*0.5;
+    const misalignment = (ot!==0 && op!==0) ? Math.abs(Math.atan2(op,ot) - Math.PI/4)*2 : 0;
+    const targetPrecessRadius = misalignment*0.5*coupling;
+    precessRadius += (targetPrecessRadius-precessRadius)*0.02;
+    precessAngle += 0.4*(0.3+coupling);
+    const tiltBase = 0.55;
+    const tilt = tiltBase + precessRadius*0.5*Math.sin(precessAngle);
+    shellRoll += counterSpin*0.02 + ot*0.002*(1-coupling*0.5);
+
+    drawTorus(tilt, shellRoll);
+
+    let pPos=null, pSide=null, oPos=null, oSide=null;
+
+    if (particle){
+      const r = stepBody(particle, ot, op, 1.0, tilt, shellRoll);
+      pPos = r.pos; pSide = r.side;
+      pSpeedEl.textContent = Math.round(r.speed*100)+'%';
+      pRadiusEl.textContent = '100%';
+      pSideEl.textContent = r.side;
+      pOrbitsEl.textContent = String(r.orbits);
+
+      if (!currentSeg || currentSeg.side !== r.side){
+        if (currentSeg) currentSeg.pts.push({x:r.pos.x,y:r.pos.y});
+        currentSeg = { side:r.side, pts:[{x:r.pos.x,y:r.pos.y}] };
+        trailSegments.push(currentSeg);
+        if (trailSegments.length>140) trailSegments.shift();
+      } else {
+        currentSeg.pts.push({x:r.pos.x,y:r.pos.y});
+        if (currentSeg.pts.length>70) currentSeg.pts.shift();
+      }
+      rebuildTrail(trailSegments, trailUpper, trailLower);
+      particleDot.setAttribute('cx', r.pos.x.toFixed(1));
+      particleDot.setAttribute('cy', r.pos.y.toFixed(1));
+      particleDot.setAttribute('fill', r.side==='upper' ? '#D85A30' : '#378ADD');
+      particleDot.setAttribute('stroke', r.side==='upper' ? '#993C1D' : '#0C447C');
+      particleDot.style.display = '';
+    }
+
+    if (observer){
+      const r = stepBody(observer, ot, op, 0.22, tilt, shellRoll);
+      oPos = r.pos; oSide = r.side;
+      oSpeedEl.textContent = Math.round(r.speed*100)+'%';
+      oRadiusEl.textContent = '22%';
+      oSideEl.textContent = r.side;
+      oOrbitsEl.textContent = String(r.orbits);
+
+      if (!obsCurrentSeg || obsCurrentSeg.side !== r.side){
+        if (obsCurrentSeg) obsCurrentSeg.pts.push({x:r.pos.x,y:r.pos.y});
+        obsCurrentSeg = { side:r.side, pts:[{x:r.pos.x,y:r.pos.y}] };
+        obsTrailSegments.push(obsCurrentSeg);
+        if (obsTrailSegments.length>140) obsTrailSegments.shift();
+      } else {
+        obsCurrentSeg.pts.push({x:r.pos.x,y:r.pos.y});
+        if (obsCurrentSeg.pts.length>70) obsCurrentSeg.pts.shift();
+      }
+      rebuildTrail(obsTrailSegments, obsTrailUpper, obsTrailLower);
+      observerDot.setAttribute('cx', r.pos.x.toFixed(1));
+      observerDot.setAttribute('cy', r.pos.y.toFixed(1));
+      observerDot.setAttribute('fill', r.side==='upper' ? '#639922' : '#7F77DD');
+      observerDot.setAttribute('stroke', r.side==='upper' ? '#3B6D11' : '#534AB7');
+      observerDot.style.display = '';
+      visBubble.setAttribute('cx', r.pos.x.toFixed(1));
+      visBubble.setAttribute('cy', r.pos.y.toFixed(1));
+      visBubble.style.display = '';
+    }
+
+    if (pPos && oPos){
+      const dx = pPos.x - oPos.x, dy = pPos.y - oPos.y;
+      const dist = Math.hypot(dx,dy);
+      const sepPct = Math.round((dist/(R+tubeR))*100);
+      separationEl.textContent = sepPct+'%';
+      const isVisible = dist <= visR;
+
+      if (isVisible && !wasVisible){
+        passStartFrame = frameCount;
+        passStartBearingLabel = bearingLabel(dx,dy);
+        visStatusDot.style.background = '#639922';
+        visStatusText.textContent = `Visible now — entered from ${passStartBearingLabel}`;
+      } else if (isVisible){
+        visStatusDot.style.background = '#639922';
+        visStatusText.textContent = `Visible — particle ${pSide}, observer ${oSide}`;
+      } else if (!isVisible && wasVisible){
+        const durationFrames = frameCount - passStartFrame;
+        const durationSec = (durationFrames/60).toFixed(1);
+        const exitBearing = bearingLabel(dx,dy);
+        addLogEntry(`<span class="n">Pass</span> — entered ${passStartBearingLabel}, exited ${exitBearing}, lasted ${durationSec}s, particle ${pSide} / observer ${oSide} at exit.`);
+        visStatusDot.style.background = 'var(--border-strong)';
+        visStatusText.textContent = "Not visible — outside observer's range";
+      } else {
+        visStatusDot.style.background = 'var(--border-strong)';
+        visStatusText.textContent = `Not visible — ${sepPct}% separation, outside range`;
+      }
+      wasVisible = isVisible;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  dropBtn.addEventListener('click',()=>{
+    particle = { toroidalAng: 0, poloidalAng: 0 };
+    observer = { toroidalAng: 0.3, poloidalAng: 0.6 };
+    trailSegments = []; obsTrailSegments = [];
+    currentSeg = null; obsCurrentSeg = null;
+    trailUpper.setAttribute('d',''); trailLower.setAttribute('d','');
+    obsTrailUpper.setAttribute('d',''); obsTrailLower.setAttribute('d','');
+    wasVisible = false;
+  });
+  clearBtn.addEventListener('click',()=>{
+    trailSegments = []; obsTrailSegments = [];
+    currentSeg = null; obsCurrentSeg = null;
+    trailUpper.setAttribute('d',''); trailLower.setAttribute('d','');
+    obsTrailUpper.setAttribute('d',''); obsTrailLower.setAttribute('d','');
+    passLog = [];
+    passCountEl.textContent = '0';
+    passLogEl.innerHTML = '<p class="log-empty">No passes yet.</p>';
+  });
+  resetBtn.addEventListener('click',()=>{
+    particle=null; observer=null;
+    trailSegments=[]; obsTrailSegments=[]; currentSeg=null; obsCurrentSeg=null;
+    trailUpper.setAttribute('d',''); trailLower.setAttribute('d','');
+    obsTrailUpper.setAttribute('d',''); obsTrailLower.setAttribute('d','');
+    particleDot.style.display='none'; observerDot.style.display='none'; visBubble.style.display='none';
+    shellRoll=0; precessRadius=0; precessAngle=0; wasVisible=false;
+    separationEl.textContent='0%';
+    pSpeedEl.textContent='0%'; pRadiusEl.textContent='0%'; pSideEl.textContent='—'; pOrbitsEl.textContent='0';
+    oSpeedEl.textContent='0%'; oRadiusEl.textContent='0%'; oSideEl.textContent='—'; oOrbitsEl.textContent='0';
+    passLog = []; passCountEl.textContent='0';
+    passLogEl.innerHTML = '<p class="log-empty">No passes yet.</p>';
+    visStatusDot.style.background = 'var(--border-strong)';
+    visStatusText.textContent = 'Particle not yet dropped';
+  });
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

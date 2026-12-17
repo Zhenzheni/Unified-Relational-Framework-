@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Galaxy Simulation — GPM Model</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    color: #ccc;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #header {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    padding: 12px 20px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    z-index: 10;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+  }
+  #header h1 {
+    font-size: 13px;
+    font-weight: normal;
+    letter-spacing: 0.15em;
+    color: #aaa;
+    text-transform: uppercase;
+  }
+  .badge {
+    font-size: 10px;
+    padding: 2px 8px;
+    border: 1px solid #333;
+    border-radius: 3px;
+    color: #666;
+    letter-spacing: 0.1em;
+  }
+
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  #controls {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 16px 20px;
+    background: linear-gradient(to top, rgba(0,0,0,0.9), transparent);
+    z-index: 10;
+    display: flex;
+    align-items: flex-end;
+    gap: 32px;
+  }
+
+  .ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+  }
+  .ctrl-label {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #555;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100px;
+    height: 2px;
+    background: #333;
+    border-radius: 1px;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 10px;
+    height: 10px;
+    background: #888;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { background: #bbb; }
+  .val {
+    font-size: 11px;
+    color: #777;
+    min-width: 28px;
+    text-align: right;
+  }
+
+  #diagnostics {
+    position: absolute;
+    top: 52px;
+    right: 20px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-end;
+  }
+  .stat {
+    font-size: 10px;
+    color: #444;
+    letter-spacing: 0.08em;
+  }
+  .stat span {
+    color: #777;
+    margin-left: 6px;
+  }
+
+  #rotcurve-panel {
+    position: absolute;
+    top: 52px;
+    left: 20px;
+    width: 180px;
+    z-index: 10;
+  }
+  #rotcurve-panel canvas {
+    width: 180px !important;
+    height: 80px !important;
+    display: block;
+    border: 1px solid #1a1a1a;
+    border-radius: 4px;
+  }
+  #rotcurve-label {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: #333;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+
+  #btn-bar {
+    position: absolute;
+    bottom: 80px;
+    right: 20px;
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+  }
+  .btn {
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 5px 10px;
+    border: 1px solid #333;
+    border-radius: 3px;
+    background: rgba(0,0,0,0.5);
+    color: #666;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .btn:hover { color: #aaa; border-color: #555; }
+  .btn.active { color: #aaa; border-color: #555; }
+
+  #step-counter {
+    font-size: 10px;
+    color: #333;
+    letter-spacing: 0.08em;
+  }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>Galaxy Dynamics Simulator</h1>
+  <div class="badge">GPM · Density Wave Model</div>
+  <div id="step-counter">step 0</div>
+</div>
+
+<canvas id="main"></canvas>
+
+<div id="rotcurve-panel">
+  <div id="rotcurve-label">Rotation curve</div>
+  <canvas id="rotcurve" width="180" height="80"></canvas>
+</div>
+
+<div id="diagnostics">
+  <div class="stat">Disk radius <span id="d-radius">—</span></div>
+  <div class="stat">Pattern speed <span id="d-pattern">—</span></div>
+  <div class="stat">SFR proxy <span id="d-sfr">—</span></div>
+  <div class="stat">Persistence avg <span id="d-persist">—</span></div>
+  <div class="stat">Bar strength <span id="d-bar">—</span></div>
+</div>
+
+<div id="btn-bar">
+  <div class="btn active" id="btn-arms" onclick="toggleArms()">2 arms</div>
+  <div class="btn" id="btn-4arm" onclick="toggle4Arm()">4 arms</div>
+  <div class="btn" id="btn-bar-toggle" onclick="toggleBar()">bar</div>
+  <div class="btn" id="btn-reset" onclick="resetSim()">reset</div>
+</div>
+
+<div id="controls">
+  <div class="ctrl-group">
+    <div class="ctrl-label">Rotation speed</div>
+    <div class="ctrl-row">
+      <input type="range" id="sl-omega" min="0.1" max="3" step="0.05" value="1.2">
+      <span class="val" id="vl-omega">1.2</span>
+    </div>
+  </div>
+  <div class="ctrl-group">
+    <div class="ctrl-label">Arm pitch</div>
+    <div class="ctrl-row">
+      <input type="range" id="sl-pitch" min="0.05" max="0.6" step="0.01" value="0.25">
+      <span class="val" id="vl-pitch">0.25</span>
+    </div>
+  </div>
+  <div class="ctrl-group">
+    <div class="ctrl-label">Persistence (GPM)</div>
+    <div class="ctrl-row">
+      <input type="range" id="sl-persist" min="0" max="1" step="0.01" value="0.55">
+      <span class="val" id="vl-persist">0.55</span>
+    </div>
+  </div>
+  <div class="ctrl-group">
+    <div class="ctrl-label">Shear turbulence</div>
+    <div class="ctrl-row">
+      <input type="range" id="sl-shear" min="0" max="0.5" step="0.01" value="0.15">
+      <span class="val" id="vl-shear">0.15</span>
+    </div>
+  </div>
+  <div class="ctrl-group">
+    <div class="ctrl-label">Bulge strength</div>
+    <div class="ctrl-row">
+      <input type="range" id="sl-bulge" min="0" max="2" step="0.05" value="0.8">
+      <span class="val" id="vl-bulge">0.8</span>
+    </div>
+  </div>
+  <div class="ctrl-group">
+    <div class="ctrl-label">Vertical stability</div>
+    <div class="ctrl-row">
+      <input type="range" id="sl-vert" min="0" max="0.5" step="0.01" value="0.18">
+      <span class="val" id="vl-vert">0.18</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('main');
+const ctx = canvas.getContext('2d');
+const rcCanvas = document.getElementById('rotcurve');
+const rcCtx = rcCanvas.getContext('2d');
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- Simulation parameters ---
+const NR = 96;
+const NTHETA = 192;
+const NZ = 8;
+
+let params = {
+  omega0: 1.2,
+  rCore: 3,
+  rDisk: 10,
+  zDisk: 0.4,
+  rBulge: 2,
+  bulgeStrength: 0.8,
+  pitch: 0.25,
+  armSeed: 0.08,
+  armMode: 2,
+  persistDiffusion: 0.55,
+  persistGrowth: 0.04,
+  supportFactor: 0.12,
+  shearFactor: 0.15,
+  verticalStrength: 0.18,
+  barEnabled: false,
+  barRadius: 4,
+  barStrength: 0.02,
+  sfThreshold: 0.6,
+  sfBurst: 0.05,
+  inflowFactor: 0.01
+};
+
+// Field arrays: density, phase, persistence, luminosity, vtheta, vr, vz
+let density, phase, persistence, luminosity, vtheta, vr, vz;
+
+let step = 0;
+let armMode2 = true;
+let armMode4 = false;
+let barEnabled = false;
+
+function initArrays() {
+  const N = NR * NTHETA;
+  density = new Float32Array(N);
+  phase = new Float32Array(N);
+  persistence = new Float32Array(N);
+  luminosity = new Float32Array(N);
+  vtheta = new Float32Array(N);
+  vr = new Float32Array(N);
+  vz = new Float32Array(N);
+}
+
+function idx(ir, it) {
+  return ir * NTHETA + ((it % NTHETA + NTHETA) % NTHETA);
+}
+
+function rAt(ir) { return (ir + 0.5) / NR * 20; }
+function thAt(it) { return (it / NTHETA) * Math.PI * 2; }
+
+function omega(r) {
+  const p = params;
+  return p.omega0 / (1 + (r * r) / (p.rCore * p.rCore));
+}
+
+function initSim() {
+  initArrays();
+  step = 0;
+  const p = params;
+
+  for (let ir = 0; ir < NR; ir++) {
+    const r = rAt(ir);
+    for (let it = 0; it < NTHETA; it++) {
+      const th = thAt(it);
+      const i = idx(ir, it);
+
+      const diskRho = Math.exp(-r / p.rDisk);
+      const bulgeRho = Math.exp(-(r * r) / (p.rBulge * p.rBulge));
+      let rho = diskRho + p.bulgeStrength * bulgeRho;
+
+      // Spiral perturbation
+      if (armMode2) {
+        rho += Math.sin(2 * th + r * p.pitch) * diskRho * p.armSeed;
+      }
+      if (armMode4) {
+        rho += Math.sin(4 * th + r * p.pitch) * diskRho * p.armSeed * 0.6;
+      }
+      // Bar
+      if (barEnabled) {
+        const barMode = Math.cos(2 * th) * Math.exp(-r / p.barRadius);
+        rho += barMode * p.barStrength;
+      }
+
+      density[i] = Math.max(0, rho);
+      phase[i] = Math.random() * Math.PI * 2;
+      persistence[i] = 0.05 + 0.05 * Math.random();
+      luminosity[i] = 0;
+
+      vtheta[i] = r * omega(r);
+      vr[i] = 0;
+      vz[i] = 0;
+    }
+  }
+}
+
+function updateSim() {
+  const p = params;
+  const newDensity = new Float32Array(density.length);
+  const newPersistence = new Float32Array(persistence.length);
+  const newLuminosity = new Float32Array(luminosity.length);
+
+  for (let ir = 0; ir < NR; ir++) {
+    const r = rAt(ir);
+    const w = omega(r);
+    const wNext = ir < NR - 1 ? omega(rAt(ir + 1)) : w;
+    const shear = Math.abs(wNext - w);
+
+    for (let it = 0; it < NTHETA; it++) {
+      const th = thAt(it);
+      const i = idx(ir, it);
+
+      // Advect: rotate by angular velocity
+      const advTheta = (it - w * 0.5 + NTHETA) % NTHETA;
+      const it0 = Math.floor(advTheta) % NTHETA;
+      const it1 = (it0 + 1) % NTHETA;
+      const frac = advTheta - Math.floor(advTheta);
+      const advDensity = density[idx(ir, it0)] * (1 - frac) + density[idx(ir, it1)] * frac;
+
+      let d = advDensity;
+
+      // Shear turbulence
+      d += shear * density[i] * p.shearFactor * 0.1;
+
+      // Density-wave reinforcement (arms)
+      if (armMode2) {
+        d += Math.sin(2 * th + r * p.pitch + step * 0.002) * Math.exp(-r / p.rDisk) * p.armSeed * 0.3;
+      }
+      if (armMode4) {
+        d += Math.sin(4 * th + r * p.pitch + step * 0.002) * Math.exp(-r / p.rDisk) * p.armSeed * 0.18;
+      }
+
+      // Bar mode
+      if (barEnabled) {
+        const barMode = Math.cos(2 * th + step * 0.001) * Math.exp(-r / p.barRadius);
+        d += barMode * p.barStrength;
+      }
+
+      // Persistence support (GPM: flat rotation curve mechanism)
+      d += persistence[i] * p.supportFactor * 0.08;
+
+      // Gas inflow
+      if (ir > 0) {
+        const rho_inner = density[idx(ir - 1, it)];
+        d -= (d - rho_inner) * p.inflowFactor;
+      }
+
+      // Decay towards equilibrium profile
+      const eqDisk = Math.exp(-r / p.rDisk);
+      const eqBulge = Math.exp(-(r * r) / (p.rBulge * p.rBulge));
+      const eq = eqDisk + p.bulgeStrength * eqBulge;
+      d = d * 0.97 + eq * 0.03;
+
+      newDensity[i] = Math.max(0, d);
+
+      // Persistence update
+      let persist = persistence[i];
+      // Diffusion from neighbors
+      const neighborSum =
+        persistence[idx(ir, it + 1)] +
+        persistence[idx(ir, it - 1)] +
+        persistence[idx(Math.min(ir + 1, NR - 1), it)] +
+        persistence[idx(Math.max(ir - 1, 0), it)];
+      persist += p.persistDiffusion * 0.02 * (neighborSum / 4 - persist);
+      // Growth where dense
+      if (d > 0.5) {
+        persist += p.persistGrowth * 0.01 * d;
+      }
+      persist = Math.min(1, Math.max(0, persist * 0.998));
+      newPersistence[i] = persist;
+
+      // Luminosity (star formation proxy)
+      let lum = luminosity[i] * 0.92;
+      if (d > p.sfThreshold) {
+        lum += p.sfBurst * (d - p.sfThreshold) * 3;
+      }
+      newLuminosity[i] = Math.min(1, lum);
+    }
+  }
+
+  density.set(newDensity);
+  persistence.set(newPersistence);
+  luminosity.set(newLuminosity);
+
+  // Update velocities
+  for (let ir = 0; ir < NR; ir++) {
+    const r = rAt(ir);
+    const w = omega(r);
+    for (let it = 0; it < NTHETA; it++) {
+      const i = idx(ir, it);
+      vtheta[i] = r * w + persistence[i] * p.supportFactor * r * 0.08;
+      vz[i] += -rAt(ir) * p.verticalStrength * 0.01;
+      vz[i] *= 0.98;
+    }
+  }
+
+  step++;
+}
+
+// --- Rendering ---
+let imageData;
+function ensureImageData() {
+  if (!imageData || imageData.width !== canvas.width || imageData.height !== canvas.height) {
+    imageData = ctx.createImageData(canvas.width, canvas.height);
+  }
+}
+
+function render() {
+  ensureImageData();
+  const W = canvas.width, H = canvas.height;
+  const cx = W / 2, cy = H / 2;
+  const scale = Math.min(W, H) * 0.042;
+  const data = imageData.data;
+
+  // Clear
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 0; data[i+1] = 0; data[i+2] = 0; data[i+3] = 255;
+  }
+
+  // Accumulate galaxy light into pixel buffer
+  const lightBuf = new Float32Array(W * H * 3);
+
+  for (let ir = 0; ir < NR; ir++) {
+    const r = rAt(ir);
+    for (let it = 0; it < NTHETA; it++) {
+      const th = thAt(it);
+      const i = idx(ir, it);
+      const d = density[i];
+      const p = persistence[i];
+      const lum = luminosity[i];
+
+      if (d < 0.001) continue;
+
+      const x = Math.round(cx + r * Math.cos(th) * scale);
+      const y = Math.round(cy + r * Math.sin(th) * scale);
+
+      if (x < 0 || x >= W || y < 0 || y >= H) continue;
+
+      const pi = (y * W + x) * 3;
+      const r2 = r / 20;
+
+      // Bulge color: yellow/white
+      const bulgeFrac = Math.exp(-(r * r) / (params.rBulge * params.rBulge));
+      // Arm color: blue
+      // Disk: faint purple
+      // Luminosity: bright white
+
+      lightBuf[pi]   += d * (0.4 + bulgeFrac * 1.2 + lum * 2.5) * 120;
+      lightBuf[pi+1] += d * (0.3 + bulgeFrac * 1.0 + lum * 2.5) * 90;
+      lightBuf[pi+2] += d * (0.8 - bulgeFrac * 0.4 + p * 0.5 + lum * 2.0) * 150;
+    }
+  }
+
+  // Tone map and write to imageData
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const pi = (py * W + px) * 3;
+      const di = (py * W + px) * 4;
+      const rv = lightBuf[pi], gv = lightBuf[pi+1], bv = lightBuf[pi+2];
+      if (rv < 0.5 && gv < 0.5 && bv < 0.5) continue;
+      data[di]   = Math.min(255, rv | 0);
+      data[di+1] = Math.min(255, gv | 0);
+      data[di+2] = Math.min(255, bv | 0);
+      data[di+3] = 255;
+    }
+  }
+
+  ctx.putImageData(imageData, 0, 0);
+
+  // Bloom pass: draw scaled-down blurred version on top
+  if (W > 200) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = 0.25;
+    ctx.filter = 'blur(4px)';
+    ctx.drawImage(canvas, 0, 0, W/2, H/2, 0, 0, W, H);
+    ctx.filter = 'none';
+    ctx.restore();
+  }
+
+  // Draw halos/background stars
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 0.04;
+  const haloGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.min(W,H) * 0.5);
+  haloGrad.addColorStop(0, 'rgba(200,180,255,1)');
+  haloGrad.addColorStop(0.5, 'rgba(100,80,180,0.3)');
+  haloGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = haloGrad;
+  ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
+
+// --- Rotation curve chart ---
+function drawRotationCurve() {
+  rcCtx.clearRect(0, 0, 180, 80);
+  rcCtx.fillStyle = '#050505';
+  rcCtx.fillRect(0, 0, 180, 80);
+
+  const radii = [];
+  const speeds = [];
+  const BINS = 36;
+  for (let b = 0; b < BINS; b++) {
+    const irStart = Math.floor(b * NR / BINS);
+    const irEnd = Math.floor((b + 1) * NR / BINS);
+    let sumV = 0, count = 0;
+    for (let ir = irStart; ir < irEnd; ir++) {
+      const r = rAt(ir);
+      for (let it = 0; it < NTHETA; it++) {
+        sumV += vtheta[idx(ir, it)];
+        count++;
+      }
+    }
+    radii.push(rAt(irStart + (irEnd - irStart) / 2));
+    speeds.push(count > 0 ? sumV / count : 0);
+  }
+
+  const maxV = Math.max(...speeds) * 1.1 || 1;
+
+  // Axes
+  rcCtx.strokeStyle = '#1a1a1a';
+  rcCtx.lineWidth = 0.5;
+  rcCtx.beginPath();
+  rcCtx.moveTo(12, 4); rcCtx.lineTo(12, 72); rcCtx.lineTo(174, 72);
+  rcCtx.stroke();
+
+  // Curve
+  rcCtx.strokeStyle = '#8af';
+  rcCtx.lineWidth = 1.5;
+  rcCtx.beginPath();
+  for (let b = 0; b < BINS; b++) {
+    const x = 12 + (b / (BINS - 1)) * 162;
+    const y = 72 - (speeds[b] / maxV) * 64;
+    b === 0 ? rcCtx.moveTo(x, y) : rcCtx.lineTo(x, y);
+  }
+  rcCtx.stroke();
+
+  // Label
+  rcCtx.fillStyle = '#333';
+  rcCtx.font = '8px monospace';
+  rcCtx.fillText('v', 2, 40);
+  rcCtx.fillText('r →', 150, 79);
+}
+
+// --- Diagnostics ---
+function updateDiagnostics() {
+  let totalSFR = 0, totalPersist = 0, maxDensR = 0;
+  for (let ir = 0; ir < NR; ir++) {
+    let rowDensity = 0;
+    for (let it = 0; it < NTHETA; it++) {
+      const i = idx(ir, it);
+      if (luminosity[i] > 0.1) totalSFR++;
+      totalPersist += persistence[i];
+      rowDensity += density[i];
+    }
+    if (rowDensity > 0.5 * NTHETA * 0.02) maxDensR = rAt(ir);
+  }
+  const avgPersist = totalPersist / (NR * NTHETA);
+  const patternSpeed = (params.omega0 * 0.3).toFixed(2);
+
+  document.getElementById('d-radius').textContent = maxDensR.toFixed(1) + ' kpc';
+  document.getElementById('d-pattern').textContent = patternSpeed + ' km/s/kpc';
+  document.getElementById('d-sfr').textContent = (totalSFR / 10).toFixed(0) + ' M☉/yr';
+  document.getElementById('d-persist').textContent = avgPersist.toFixed(3);
+  document.getElementById('d-bar').textContent = params.barEnabled ? params.barStrength.toFixed(3) : '0';
+  document.getElementById('step-counter').textContent = 'step ' + step;
+}
+
+// --- Controls binding ---
+function bindSlider(id, valId, key, transform) {
+  const sl = document.getElementById(id);
+  const vl = document.getElementById(valId);
+  sl.addEventListener('input', () => {
+    const v = transform ? transform(+sl.value) : +sl.value;
+    params[key] = v;
+    vl.textContent = (+sl.value).toFixed(2);
+  });
+}
+
+bindSlider('sl-omega', 'vl-omega', 'omega0');
+bindSlider('sl-pitch', 'vl-pitch', 'pitch');
+bindSlider('sl-persist', 'vl-persist', 'persistDiffusion');
+bindSlider('sl-shear', 'vl-shear', 'shearFactor');
+bindSlider('sl-bulge', 'vl-bulge', 'bulgeStrength');
+bindSlider('sl-vert', 'vl-vert', 'verticalStrength');
+
+// Buttons
+function toggleArms() {
+  armMode2 = !armMode2;
+  document.getElementById('btn-arms').classList.toggle('active', armMode2);
+}
+function toggle4Arm() {
+  armMode4 = !armMode4;
+  document.getElementById('btn-4arm').classList.toggle('active', armMode4);
+}
+function toggleBar() {
+  barEnabled = !barEnabled;
+  params.barEnabled = barEnabled;
+  document.getElementById('btn-bar-toggle').classList.toggle('active', barEnabled);
+}
+function resetSim() {
+  initSim();
+}
+
+// --- Main loop ---
+let lastDiag = 0;
+function loop(ts) {
+  for (let i = 0; i < 3; i++) updateSim();
+  render();
+  if (ts - lastDiag > 500) {
+    drawRotationCurve();
+    updateDiagnostics();
+    lastDiag = ts;
+  }
+  requestAnimationFrame(loop);
+}
+
+initSim();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

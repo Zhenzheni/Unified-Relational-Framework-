@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GPM 5D Field Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,700;1,400&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:    #060809;
+  --bg2:   #0a0d10;
+  --bg3:   #0e1216;
+  --panel: #0b0e12;
+  --b0: rgba(0,255,180,0.07);
+  --b1: rgba(0,255,180,0.18);
+  --b2: rgba(0,255,180,0.35);
+  --c0: #00ffb4;   /* coherence — teal */
+  --c1: #ff3d6e;   /* phase — hot red */
+  --c2: #7b61ff;   /* grad — violet */
+  --c3: #ffb300;   /* energy — amber */
+  --c4: #00c8ff;   /* x/y — ice blue */
+  --cx: #ffffff;
+  --mono: 'IBM Plex Mono', monospace;
+  --sans: 'IBM Plex Sans', sans-serif;
+  --dim: rgba(0,255,180,0.25);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: var(--bg); color: var(--cx); font-family: var(--mono); overflow: hidden; }
+
+/* CRT scanlines */
+body::after {
+  content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9000;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 1px, rgba(0,0,0,0.06) 1px, rgba(0,0,0,0.06) 2px);
+}
+
+/* ─── LAYOUT ─── */
+.root { display: grid; grid-template-rows: 40px 1fr 180px; height: 100vh; }
+
+/* TOPBAR */
+.top {
+  display: flex; align-items: center; gap: 0;
+  border-bottom: 1px solid var(--b1);
+  background: var(--bg2); padding: 0 14px;
+}
+.top-logo {
+  font-size: 11px; font-weight: 700; letter-spacing: .15em;
+  color: var(--c0); margin-right: 24px; white-space: nowrap;
+}
+.top-logo em { color: var(--c1); font-style: normal; }
+.top-seg {
+  height: 40px; display: flex; align-items: center; gap: 6px;
+  padding: 0 14px; border-left: 1px solid var(--b0);
+  font-size: 9.5px; color: rgba(255,255,255,0.3); letter-spacing: .1em;
+}
+.top-seg b { color: var(--c0); font-weight: 400; }
+.top-seg.warn b { color: var(--c1); }
+.top-seg.amber b { color: var(--c3); }
+.top-right { margin-left: auto; display: flex; gap: 0; }
+
+/* MIDDLE — main canvas + sidebar */
+.mid { display: grid; grid-template-columns: 1fr 270px; overflow: hidden; }
+
+/* MAIN CANVAS */
+.canvas-shell {
+  position: relative; background: #020405; overflow: hidden;
+  border-right: 1px solid var(--b1);
+}
+#main-canvas { display: block; width: 100%; height: 100%; }
+
+/* canvas corner brackets */
+.bracket { position: absolute; width: 18px; height: 18px; pointer-events: none; z-index: 2; }
+.bracket.tl { top:0;  left:0;  border-top: 1px solid var(--c0); border-left: 1px solid var(--c0); }
+.bracket.tr { top:0;  right:0; border-top: 1px solid var(--c0); border-right:1px solid var(--c0); }
+.bracket.bl { bottom:0; left:0;  border-bottom:1px solid var(--c0); border-left: 1px solid var(--c0); }
+.bracket.br { bottom:0; right:0; border-bottom:1px solid var(--c0); border-right:1px solid var(--c0); }
+
+.canvas-overlay {
+  position: absolute; inset: 0; pointer-events: none; z-index: 3;
+}
+.ov-label {
+  position: absolute; font-size: 9px; letter-spacing: .1em;
+  color: rgba(0,255,180,0.45); line-height: 1.6;
+}
+.ov-label.tl { top:10px; left:14px; }
+.ov-label.tr { top:10px; right:14px; text-align: right; color: rgba(255,61,110,.45); }
+.ov-label.bl { bottom:10px; left:14px; color: rgba(123,97,255,.45); }
+.ov-label.br { bottom:10px; right:14px; color: rgba(255,179,0,.45); text-align:right; }
+
+/* dimension indicator */
+.dim-ring {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 6px; align-items: center;
+}
+.dim-pill {
+  font-size: 9px; letter-spacing:.08em; padding: 3px 8px;
+  border: 1px solid; border-radius: 2px;
+}
+.dim-pill.active { background: rgba(0,255,180,.1); border-color: var(--c0); color: var(--c0); }
+.dim-pill.phi    { border-color: rgba(255,61,110,.4); color: var(--c1); }
+.dim-pill.grad   { border-color: rgba(123,97,255,.4); color: var(--c2); }
+.dim-pill.xy     { border-color: rgba(0,200,255,.4); color: var(--c4); }
+.dim-pill.t      { border-color: rgba(255,179,0,.4); color: var(--c3); }
+
+/* ── SIDEBAR ── */
+.sidebar {
+  background: var(--bg2); display: flex; flex-direction: column;
+  overflow-y: auto; overflow-x: hidden;
+}
+.sidebar::-webkit-scrollbar { width: 3px; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--b1); }
+
+.sb-sec { padding: 12px 14px; border-bottom: 1px solid var(--b0); }
+.sb-title {
+  font-size: 8.5px; letter-spacing: .18em; color: var(--dim);
+  text-transform: uppercase; margin-bottom: 10px;
+  display: flex; align-items: center; gap: 6px;
+}
+.sb-title::after { content:''; flex:1; height:1px; background: var(--b0); }
+
+/* sliders */
+.ctrl { margin-bottom: 12px; }
+.ctrl:last-child { margin-bottom: 0; }
+.ctrl-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.ctrl-name { font-size: 10px; color: rgba(255,255,255,0.6); font-family: var(--sans); }
+.ctrl-sym  { font-size: 9px;  color: var(--dim); }
+.ctrl-val  { font-size: 12px; color: var(--c0); min-width: 44px; text-align: right; }
+.ctrl-val.phi  { color: var(--c1); }
+.ctrl-val.grad { color: var(--c2); }
+.ctrl-val.amb  { color: var(--c3); }
+input[type=range] {
+  width: 100%; -webkit-appearance: none; height: 1px;
+  background: rgba(255,255,255,0.1); outline: none; cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 10px; height: 10px;
+  border-radius: 50%; cursor: pointer; border: 1px solid var(--bg);
+}
+input[type=range].teal::-webkit-slider-thumb   { background: var(--c0); box-shadow: 0 0 5px var(--c0); }
+input[type=range].red::-webkit-slider-thumb    { background: var(--c1); box-shadow: 0 0 5px var(--c1); }
+input[type=range].violet::-webkit-slider-thumb { background: var(--c2); box-shadow: 0 0 5px var(--c2); }
+input[type=range].amber::-webkit-slider-thumb  { background: var(--c3); box-shadow: 0 0 5px var(--c3); }
+
+/* buttons */
+.btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.btn {
+  font-family: var(--mono); font-size: 9px; letter-spacing: .09em;
+  padding: 6px 10px; border-radius: 2px; cursor: pointer;
+  border: 1px solid var(--b1); background: transparent;
+  color: rgba(255,255,255,0.4); transition: all .12s; text-transform: uppercase;
+}
+.btn:hover { color: var(--c0); border-color: var(--c0); background: rgba(0,255,180,.06); }
+.btn.on { color: var(--c0); border-color: var(--c0); background: rgba(0,255,180,.1); }
+.btn.red { border-color: rgba(255,61,110,.4); color: var(--c1); }
+.btn.red:hover { background: rgba(255,61,110,.08); }
+.btn.violet { border-color: rgba(123,97,255,.4); color: var(--c2); }
+.btn.violet:hover { background: rgba(123,97,255,.08); }
+.btn.amber { border-color: rgba(255,179,0,.4); color: var(--c3); }
+.btn.amber:hover { background: rgba(255,179,0,.08); }
+.btn.full { grid-column: 1/-1; }
+
+/* mini charts */
+.mini-chart { width: 100%; height: 40px; display: block; }
+
+/* 5D projection display */
+.proj-wrap { position: relative; }
+#proj-canvas { width: 100%; display: block; border: 1px solid var(--b0); border-radius: 2px; }
+.proj-label { font-size: 8px; color: var(--dim); margin-top: 4px; text-align: center; letter-spacing: .08em; }
+
+/* log */
+.log-box { height: 90px; overflow-y: auto; background: #020405; border: 1px solid var(--b0); border-radius: 2px; padding: 6px 8px; }
+.log-box::-webkit-scrollbar { width: 3px; }
+.log-box::-webkit-scrollbar-thumb { background: var(--b1); }
+.log-line { font-size: 8.5px; line-height: 1.7; color: rgba(255,255,255,.28); }
+.log-line .t { color: rgba(0,255,180,.35); }
+.log-line .e { color: rgba(0,255,180,.7); }
+.log-line .w { color: rgba(255,61,110,.7); }
+.log-line .a { color: rgba(255,179,0,.65); }
+
+/* ── BOTTOM STRIP ── */
+.bottom {
+  border-top: 1px solid var(--b1); background: var(--bg2);
+  display: grid; grid-template-columns: repeat(6,1fr);
+  overflow: hidden;
+}
+.metric {
+  padding: 10px 14px; border-right: 1px solid var(--b0);
+  display: flex; flex-direction: column; justify-content: center;
+  position: relative; overflow: hidden;
+}
+.metric::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:1px;
+}
+.metric.teal::before  { background: linear-gradient(90deg,transparent,var(--c0),transparent); }
+.metric.red::before   { background: linear-gradient(90deg,transparent,var(--c1),transparent); }
+.metric.violet::before{ background: linear-gradient(90deg,transparent,var(--c2),transparent); }
+.metric.amber::before { background: linear-gradient(90deg,transparent,var(--c3),transparent); }
+.metric.ice::before   { background: linear-gradient(90deg,transparent,var(--c4),transparent); }
+.metric-label { font-size: 8px; letter-spacing: .12em; color: rgba(255,255,255,.28); text-transform: uppercase; margin-bottom: 4px; }
+.metric-val   { font-size: 22px; font-weight: 700; line-height: 1; }
+.metric.teal  .metric-val { color: var(--c0); }
+.metric.red   .metric-val { color: var(--c1); }
+.metric.violet.metric-val, .metric.violet .metric-val { color: var(--c2); }
+.metric.amber .metric-val { color: var(--c3); }
+.metric.ice   .metric-val { color: var(--c4); }
+.metric-sub   { font-size: 8px; color: rgba(255,255,255,.2); margin-top: 3px; }
+.spark-wrap   { flex: 1; position: relative; margin-top: 6px; }
+canvas.spark  { position: absolute; inset: 0; width: 100%; height: 100%; }
+.metric-bar   { position: absolute; bottom: 0; left: 0; height: 1px; transition: width .4s; }
+.metric.teal  .metric-bar { background: var(--c0); }
+.metric.red   .metric-bar { background: var(--c1); }
+.metric.violet.metric-bar, .metric.violet .metric-bar { background: var(--c2); }
+.metric.amber .metric-bar { background: var(--c3); }
+.metric.ice   .metric-bar { background: var(--c4); }
+</style>
+</head>
+<body>
+<div class="root">
+
+  <!-- TOPBAR -->
+  <div class="top">
+    <div class="top-logo">GPM &mdash; <em>5D</em> FIELD SIMULATOR &nbsp;/&nbsp; v3.3</div>
+    <div class="top-seg">DIM <b id="tb-dim">x·y·z·Φ·∇C</b></div>
+    <div class="top-seg">t <b id="tb-t">0.000</b>s</div>
+    <div class="top-seg">N <b id="tb-n">0</b></div>
+    <div class="top-seg warn">∂Φ/∂t <b id="tb-dphi">0.000</b></div>
+    <div class="top-seg amber">ρG <b id="tb-rho">0.00</b></div>
+    <div class="top-seg">PROJ <b id="tb-proj">xy→Φ</b></div>
+    <div class="top-right">
+      <div class="top-seg">FRAME <b id="tb-frame">0</b></div>
+    </div>
+  </div>
+
+  <div class="mid">
+    <!-- MAIN CANVAS -->
+    <div class="canvas-shell">
+      <canvas id="main-canvas"></canvas>
+      <div class="bracket tl"></div><div class="bracket tr"></div>
+      <div class="bracket bl"></div><div class="bracket br"></div>
+      <div class="canvas-overlay">
+        <div class="ov-label tl" id="ov-tl">SPATIAL PLANE x·y</div>
+        <div class="ov-label tr" id="ov-tr">PHASE Φ projection</div>
+        <div class="ov-label bl" id="ov-bl">∇C coherence gradient dim</div>
+        <div class="ov-label br" id="ov-br">κ = 0.070</div>
+        <div class="dim-ring">
+          <div class="dim-pill xy active">x</div>
+          <div class="dim-pill xy active">y</div>
+          <div class="dim-pill xy active">z</div>
+          <div class="dim-pill phi active" id="dp-phi">Φ</div>
+          <div class="dim-pill grad active" id="dp-grad">∇C</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+
+      <div class="sb-sec">
+        <div class="sb-title">5D Projection</div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">rotate Φ axis</span><span class="ctrl-val phi" id="vr-phi">0.00</span></div>
+          <div class="ctrl-sym">view angle into phase dimension</div>
+          <input type="range" class="red" id="sr-phi" min="0" max="6.283" step="0.01" value="0">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">rotate ∇C axis</span><span class="ctrl-val grad" id="vr-grad">0.00</span></div>
+          <div class="ctrl-sym">view angle into gradient dimension</div>
+          <input type="range" class="violet" id="sr-grad" min="0" max="6.283" step="0.01" value="0">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">auto-rotate speed</span><span class="ctrl-val" id="vr-rot">0.005</span></div>
+          <input type="range" class="teal" id="sr-rot" min="0" max="0.05" step="0.001" value="0.005">
+        </div>
+        <div class="proj-wrap">
+          <canvas id="proj-canvas" height="110"></canvas>
+          <div class="proj-label">5D→2D projection matrix  ·  axes: x(→) y(↑) z(depth) Φ(red) ∇C(violet)</div>
+        </div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-title">Field Parameters</div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">oscillation freq κ</span><span class="ctrl-val" id="vk">0.070</span></div>
+          <div class="ctrl-sym">P(x,t)=Σ A·sin(r·κ−ω·t+φ₀)/r</div>
+          <input type="range" class="teal" id="sk" min="0.01" max="0.3" step="0.002" value="0.07">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">coherence threshold φ_tol</span><span class="ctrl-val phi" id="vp">0.45</span></div>
+          <div class="ctrl-sym">stable ⟺ C(x,t) &gt; φ_tol</div>
+          <input type="range" class="red" id="sp" min="0.05" max="0.95" step="0.01" value="0.45">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">grav. pressure ρG</span><span class="ctrl-val amb" id="vg">1.00</span></div>
+          <div class="ctrl-sym">F=∇C·ρG &nbsp; G_max²=collapse</div>
+          <input type="range" class="amber" id="sg" min="0.05" max="5.0" step="0.05" value="1.0">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">NS damping λ</span><span class="ctrl-val" id="vd">0.870</span></div>
+          <div class="ctrl-sym">v′=v·λ  (turbulence regularisation)</div>
+          <input type="range" class="teal" id="sd" min="0.5" max="0.999" step="0.002" value="0.87">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">Φ coupling strength</span><span class="ctrl-val phi" id="vpc">0.40</span></div>
+          <div class="ctrl-sym">force contribution from phase dim</div>
+          <input type="range" class="red" id="spc" min="0" max="2.0" step="0.02" value="0.4">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">∇C coupling strength</span><span class="ctrl-val grad" id="vgc">0.40</span></div>
+          <div class="ctrl-sym">force contribution from grad dim</div>
+          <input type="range" class="violet" id="sgc" min="0" max="2.0" step="0.02" value="0.4">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"><span class="ctrl-name">nodes / particles</span><span class="ctrl-val" id="vnp">6 / 500</span></div>
+          <input type="range" class="teal" id="sn" min="1" max="14" step="1" value="6">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-top"></div>
+          <input type="range" class="teal" id="snp" min="50" max="1500" step="50" value="500">
+        </div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-title">Render</div>
+        <div class="btn-grid">
+          <button class="btn on" id="b-field">Field</button>
+          <button class="btn on" id="b-parts">Particles</button>
+          <button class="btn" id="b-vec">Vectors</button>
+          <button class="btn" id="b-shells">Shells</button>
+          <button class="btn" id="b-phi-tint">Φ tint</button>
+          <button class="btn" id="b-grad-tint">∇C tint</button>
+        </div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-title">Control</div>
+        <div class="btn-grid">
+          <button class="btn on" id="b-play">⏸ pause</button>
+          <button class="btn red" id="b-reset">reset</button>
+          <button class="btn violet" id="b-inject">inject</button>
+          <button class="btn amber full" id="b-csv">⬇ export telemetry CSV</button>
+        </div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-title">Event Log</div>
+        <div class="log-box" id="log"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- BOTTOM METRICS -->
+  <div class="bottom">
+    <div class="metric teal">
+      <div class="metric-label">Coherent %</div>
+      <div class="metric-val" id="m-coh">0</div>
+      <div class="metric-sub">phase-locked parcels</div>
+      <div class="spark-wrap"><canvas class="spark" id="sp-coh"></canvas></div>
+      <div class="metric-bar" id="mb-coh" style="width:0%"></div>
+    </div>
+    <div class="metric red">
+      <div class="metric-label">Phase Drift ∂Φ/∂t</div>
+      <div class="metric-val" id="m-phi">0.000</div>
+      <div class="metric-sub">mean phase velocity</div>
+      <div class="spark-wrap"><canvas class="spark" id="sp-phi"></canvas></div>
+      <div class="metric-bar" id="mb-phi" style="width:0%"></div>
+    </div>
+    <div class="metric violet">
+      <div class="metric-label">∇C Magnitude</div>
+      <div class="metric-val" id="m-grad">0.000</div>
+      <div class="metric-sub">coherence gradient dim</div>
+      <div class="spark-wrap"><canvas class="spark" id="sp-grad"></canvas></div>
+      <div class="metric-bar" id="mb-grad" style="width:0%"></div>
+    </div>
+    <div class="metric amber">
+      <div class="metric-label">Field Energy ρG</div>
+      <div class="metric-val" id="m-nrg">0.00</div>
+      <div class="metric-sub">Σ amp·κ·ρ</div>
+      <div class="spark-wrap"><canvas class="spark" id="sp-nrg"></canvas></div>
+      <div class="metric-bar" id="mb-nrg" style="width:0%"></div>
+    </div>
+    <div class="metric red">
+      <div class="metric-label">Boundary Events</div>
+      <div class="metric-val" id="m-bnd">0</div>
+      <div class="metric-sub">φ threshold crossings</div>
+      <div class="spark-wrap"><canvas class="spark" id="sp-bnd"></canvas></div>
+      <div class="metric-bar" id="mb-bnd" style="width:0%"></div>
+    </div>
+    <div class="metric ice">
+      <div class="metric-label">Turbulence RMS</div>
+      <div class="metric-val" id="m-trb">0.000</div>
+      <div class="metric-sub">velocity divergence</div>
+      <div class="spark-wrap"><canvas class="spark" id="sp-trb"></canvas></div>
+      <div class="metric-bar" id="mb-trb" style="width:0%"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── GLOBALS ──
+let kappa=0.07, phi_tol=0.45, rho_G=1.0, damping=0.87;
+let phiCoupling=0.4, gradCoupling=0.4;
+let nodeCount=6, partCount=500;
+let rotPhi=0, rotGrad=0, autoRot=0.005;
+let showField=true, showParts=true, showVec=false, showShells=false;
+let showPhiTint=false, showGradTint=false;
+let running=true;
+let T=0, frame=0, totalBnd=0, bndThisFrame=0;
+
+const MC=document.getElementById('main-canvas');
+const ctx=MC.getContext('2d');
+const PC=document.getElementById('proj-canvas');
+const pctx=PC.getContext('2d');
+
+const sparks={coh:[],phi:[],grad:[],nrg:[],bnd:[],trb:[]};
+const SMAX=100;
+const history=[];
+let lastHistFrame=0;
+
+// ── RESIZE ──
+function resize(){
+  const wrap=MC.parentElement;
+  MC.width=wrap.clientWidth; MC.height=wrap.clientHeight;
+  PC.width=PC.clientWidth||240;
+}
+window.addEventListener('resize',resize);
+resize();
+
+const W=()=>MC.width, H=()=>MC.height;
+const rf=(a,b)=>a+Math.random()*(b-a);
+const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+// ── 5D PARTICLE ──
+// dimensions: [x, y, z, phi(phase), gradC(coherence gradient magnitude)]
+function makeP(x,y,w){
+  return {
+    // spatial
+    x:x??rf(30,W()-30), y:y??rf(30,H()-30),
+    z:rf(-1,1),          // z depth (not rendered spatially, modulates size/alpha)
+    // GPM extra dims
+    phi: rf(0, Math.PI*2),    // phase coordinate
+    gradC: rf(-0.5, 0.5),     // coherence-gradient coordinate
+    // velocities in all 5 dims
+    vx:rf(-0.3,0.3), vy:rf(-0.2,0.2), vz:rf(-0.05,0.05),
+    vphi:rf(-0.02,0.02), vgradC:rf(-0.02,0.02),
+    // derived
+    mass:rf(0.5,1.5), water:w??rf(0.3,1),
+    coh:0, prevCoh:0, age:0,
+    trail:[]
+  };
+}
+
+let particles=[], nodes=[];
+
+function initNodes(n){
+  nodes=[];
+  for(let i=0;i<n;i++) nodes.push({
+    x:rf(80,W()-80), y:rf(60,H()-60),
+    z:rf(-1,1),
+    freq:rf(0.02,0.09), amp:rf(22,60), phase:rf(0,Math.PI*2),
+    vx:rf(-0.12,0.12), vy:rf(-0.08,0.08),
+    phiFreq:rf(0.01,0.05), phiAmp:rf(0.3,1.2)
+  });
+}
+
+function initParts(n){
+  particles=[];
+  for(let i=0;i<n;i++) particles.push(makeP());
+}
+
+function init(){
+  resize();
+  initNodes(nodeCount);
+  initParts(partCount);
+  totalBnd=0;
+  log('init',`5D field sim initialised — ${partCount} parcels, ${nodeCount} nodes`);
+  log('init','dims: x · y · z · Φ (phase) · ∇C (coherence gradient)');
+}
+
+// ── GPM PHYSICS ──
+// Standard spatial pressure field
+function pressureAt(x,y,z,time){
+  let p=0;
+  for(const nd of nodes){
+    const dx=x-nd.x, dy=y-nd.y, dz=(z-nd.z)*20;
+    const r=Math.sqrt(dx*dx+dy*dy+dz*dz)+0.5;
+    p+=nd.amp*Math.sin(r*kappa - nd.freq*time + nd.phase)/(r*0.08+1);
+  }
+  return p;
+}
+
+// Phase-dimension pressure (GPM dim 4):
+// each node also emits oscillations in phase-space
+function phasePressureAt(phi, time){
+  let p=0;
+  for(const nd of nodes){
+    p+=nd.phiAmp*Math.sin(phi*3 - nd.phiFreq*time + nd.phase)*0.5;
+  }
+  return p;
+}
+
+// Coherence
+function cohAt(x,y,z,time){
+  return 0.5+0.5*Math.sin(pressureAt(x,y,z,time)*0.055);
+}
+
+// Coherence gradient magnitude (GPM dim 5):
+// measures rate of change of coherence field — treated as structural coordinate
+function gradCohAt(x,y,time){
+  const dx=cohAt(x+1.5,y,0,time)-cohAt(x-1.5,y,0,time);
+  const dy=cohAt(x,y+1.5,0,time)-cohAt(x,y-1.5,0,time);
+  return Math.sqrt(dx*dx+dy*dy);
+}
+
+function update(){
+  if(!running) return;
+  T+=0.5; frame++;
+  bndThisFrame=0;
+  // auto-rotate projection
+  rotPhi=(rotPhi+autoRot)%(Math.PI*2);
+  rotGrad=(rotGrad+autoRot*0.7)%(Math.PI*2);
+
+  const DT=0.018;
+
+  for(const p of particles){
+    p.prevCoh=p.coh;
+    const c0=cohAt(p.x,p.y,p.z,T);
+    const cR=cohAt(p.x+1.5,p.y,p.z,T);
+    const cU=cohAt(p.x,p.y-1.5,p.z,T);
+
+    // spatial forces (GPM pressure gradient)
+    const gx=(cR-c0)*28*rho_G;
+    const gy=(cU-c0)*28*rho_G - 0.018*rho_G;
+
+    // Φ dimension force — phase pressure gradient
+    const pphi=phasePressureAt(p.phi,T);
+    const pphi2=phasePressureAt(p.phi+0.05,T);
+    const fphi=(pphi2-pphi)*phiCoupling*rho_G*40;
+
+    // ∇C dimension force — gradient coherence field coupling
+    const gc=gradCohAt(p.x,p.y,T);
+    const gc2=gradCohAt(p.x+2,p.y,T);
+    const fgradC=(gc2-gc)*gradCoupling*rho_G*60;
+
+    // apply to spatial dims
+    p.vx+=(gx + fphi*Math.cos(p.phi))*DT;
+    p.vy+=(gy + fphi*Math.sin(p.phi))*DT;
+
+    // apply to 5th dim velocities
+    p.vphi += fphi*0.01*DT - p.gradC*0.005;
+    p.vgradC += fgradC*0.01*DT - (gc-p.gradC)*0.02;
+    p.vz += -p.z*0.01;  // z restoring force
+
+    // NS damping in all dims
+    p.vx*=damping; p.vy*=damping; p.vz*=damping;
+    p.vphi*=damping; p.vgradC*=damping;
+
+    // clamp
+    p.vx=cl(p.vx,-2.5,2.5); p.vy=cl(p.vy,-2.5,2.5);
+    p.vphi=cl(p.vphi,-0.2,0.2); p.vgradC=cl(p.vgradC,-0.3,0.3);
+
+    // integrate
+    p.x+=p.vx; p.y+=p.vy; p.z+=p.vz;
+    p.phi=(p.phi+p.vphi+kappa*0.4+Math.PI*2)%(Math.PI*2);
+    p.gradC+=p.vgradC;
+    p.gradC=cl(p.gradC,-1,1);
+
+    // walls
+    if(p.x<3){p.x=3;p.vx*=-0.6;} if(p.x>W()-3){p.x=W()-3;p.vx*=-0.6;}
+    if(p.y<3){p.y=3;p.vy*=-0.6;} if(p.y>H()-3){p.y=H()-3;p.vy*=-0.6;}
+    p.z=cl(p.z,-1,1);
+
+    p.coh=c0; p.age++;
+
+    // boundary event
+    if((p.prevCoh<phi_tol&&c0>=phi_tol)||(p.prevCoh>=phi_tol&&c0<phi_tol)){
+      bndThisFrame++; totalBnd++;
+    }
+
+    // trail (store 5D point)
+    p.trail.push({x:p.x,y:p.y,phi:p.phi,gradC:p.gradC,c:c0});
+    if(p.trail.length>8) p.trail.shift();
+  }
+
+  // drift nodes
+  for(const nd of nodes){
+    nd.x+=nd.vx+Math.sin(nd.freq*T+nd.phase)*0.25;
+    nd.y+=nd.vy+Math.cos(nd.freq*T*0.7)*0.18;
+    nd.x=cl(nd.x,60,W()-60); nd.y=cl(nd.y,40,H()-40);
+  }
+}
+
+// ── 5D PROJECTION ──
+// Project 5D point (x,y,z,phi,gradC) to 2D screen
+// The two extra dims modulate the spatial rendering:
+// Φ: rotates the rendered point around its centroid by phi*rotPhi
+// ∇C: scales the displacement from centroid
+function project5D(x,y,z,phi,gradC){
+  const cx=W()/2, cy=H()/2;
+  const dx=x-cx, dy=y-cy;
+  // phi dim: rotate spatial position around center
+  const phiContrib=phi*0.08*Math.sin(rotPhi);
+  const gradContrib=gradC*0.06*Math.sin(rotGrad);
+  const nx=dx*Math.cos(phiContrib+gradContrib) - dy*Math.sin(phiContrib+gradContrib);
+  const ny=dx*Math.sin(phiContrib+gradContrib) + dy*Math.cos(phiContrib+gradContrib);
+  // z depth: scale
+  const depth=1+(z-1)*0.08;
+  return {
+    sx: cx+nx*depth,
+    sy: cy+ny*depth,
+    alpha: 0.5+z*0.15,  // z modulates alpha
+    scale: 0.7+z*0.3+Math.abs(gradC)*0.2,
+    phiHue: phi/(Math.PI*2),   // for phi-tint coloring
+    gradMag: Math.abs(gradC)   // for grad-tint coloring
+  };
+}
+
+// ── RENDER ──
+function drawField(){
+  const res=12;
+  const iW=W(), iH=H();
+  for(let gx=0;gx<iW;gx+=res){
+    for(let gy=0;gy<iH;gy+=res){
+      const c=cohAt(gx+res/2,gy+res/2,0,T);
+      const gc=gradCohAt(gx+res/2,gy+res/2,T);
+      if(c>phi_tol){
+        const i=(c-phi_tol)/(1-phi_tol);
+        ctx.fillStyle=`rgba(0,180,120,${i*0.28})`;
+        ctx.fillRect(gx,gy,res,res);
+        if(showPhiTint){
+          ctx.fillStyle=`rgba(255,40,100,${i*0.08})`;
+          ctx.fillRect(gx,gy,res,res);
+        }
+      }
+      if(showGradTint&&gc>0.02){
+        ctx.fillStyle=`rgba(123,97,255,${gc*0.4})`;
+        ctx.fillRect(gx,gy,res,res);
+      }
+    }
+  }
+}
+
+function drawShells(){
+  ctx.save();
+  for(const nd of nodes){
+    const pulse=Math.abs(Math.sin(nd.freq*T+nd.phase));
+    for(let ring=1;ring<=7;ring++){
+      const rr=nd.amp*ring*0.6*(0.88+pulse*0.12);
+      const a=Math.max(0,(1-ring*0.12))*pulse*0.5;
+      ctx.strokeStyle=`rgba(0,255,180,${a*0.7})`;
+      ctx.lineWidth=0.4;
+      ctx.beginPath(); ctx.arc(nd.x,nd.y,rr,0,Math.PI*2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawNodes(){
+  for(const nd of nodes){
+    const pulse=0.5+0.5*Math.sin(nd.freq*T+nd.phase);
+    const r=nd.amp*0.5;
+    const g=ctx.createRadialGradient(nd.x,nd.y,0,nd.x,nd.y,r);
+    g.addColorStop(0,`rgba(255,120,40,${0.45+pulse*0.3})`);
+    g.addColorStop(1,'rgba(255,100,30,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(nd.x,nd.y,r,0,Math.PI*2); ctx.fill();
+    ctx.shadowColor='#ff6030'; ctx.shadowBlur=8;
+    ctx.fillStyle='#ff6030';
+    ctx.beginPath(); ctx.arc(nd.x,nd.y,3+pulse*2,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  }
+}
+
+function drawParticles(){
+  for(const p of particles){
+    const proj=project5D(p.x,p.y,p.z,p.phi,p.gradC);
+    const c=p.coh;
+
+    // trail
+    if(p.trail.length>1){
+      for(let i=1;i<p.trail.length;i++){
+        const tp=project5D(p.trail[i].x,p.trail[i].y,0,p.trail[i].phi,p.trail[i].gradC);
+        const tp0=project5D(p.trail[i-1].x,p.trail[i-1].y,0,p.trail[i-1].phi,p.trail[i-1].gradC);
+        const ta=i/p.trail.length*0.12*c;
+        ctx.strokeStyle=`rgba(0,180,255,${ta})`;
+        ctx.lineWidth=0.4;
+        ctx.beginPath(); ctx.moveTo(tp0.sx,tp0.sy); ctx.lineTo(tp.sx,tp.sy); ctx.stroke();
+      }
+    }
+
+    const sz=(1.2+p.water*2.2*c)*proj.scale;
+    let col;
+    if(showPhiTint){
+      const h=(p.phi/(Math.PI*2)*360)|0;
+      col=`hsla(${h},90%,65%,${0.4+c*0.6})`;
+    } else if(showGradTint){
+      const gm=cl(p.gradC*0.5+0.5,0,1);
+      const r=cl(gm*200+55,0,255)|0;
+      const g=cl((1-gm)*80,0,255)|0;
+      col=`rgba(${r},${g},255,${0.4+c*0.5})`;
+    } else if(c>phi_tol){
+      const i=(c-phi_tol)/(1-phi_tol);
+      col=`rgba(${40+i*60|0},${180+i*75|0},255,${0.45+i*0.55})`;
+    } else {
+      const g2=180+c/phi_tol*40|0;
+      col=`rgba(${g2},${g2},${g2+20},${0.08+c*0.2})`;
+    }
+    ctx.fillStyle=col;
+    if(c>phi_tol+0.2){ ctx.shadowColor=col; ctx.shadowBlur=3; }
+    ctx.beginPath(); ctx.arc(proj.sx,proj.sy,sz,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  }
+}
+
+function drawVectors(){
+  const step=38;
+  ctx.save();
+  for(let gx=step/2;gx<W();gx+=step){
+    for(let gy=step/2;gy<H();gy+=step){
+      const c0=cohAt(gx,gy,0,T);
+      const cR=cohAt(gx+2,gy,0,T);
+      const cU=cohAt(gx,gy-2,0,T);
+      const fx=(cR-c0)*200*rho_G;
+      const fy=(cU-c0)*200*rho_G-0.5;
+      const len=Math.sqrt(fx*fx+fy*fy);
+      if(len<0.01) continue;
+      const sc=Math.min(13,len*9)/len;
+      const ex=gx+fx*sc, ey=gy+fy*sc;
+      const phiInfluence=Math.sin(rotPhi+gx*0.01+T*0.01)*phiCoupling;
+      const gradInfluence=Math.abs(gradCohAt(gx,gy,T));
+      // color by phi+grad magnitude
+      const vi=cl(phiInfluence*0.5+gradInfluence,0,1);
+      ctx.strokeStyle=`rgba(${100+vi*155|0},${97+vi*80|0},255,0.5)`;
+      ctx.lineWidth=0.6;
+      ctx.beginPath(); ctx.moveTo(gx,gy); ctx.lineTo(ex,ey); ctx.stroke();
+      const ang=Math.atan2(fy,fx);
+      ctx.beginPath();
+      ctx.moveTo(ex,ey);
+      ctx.lineTo(ex-4*Math.cos(ang-0.4),ey-4*Math.sin(ang-0.4));
+      ctx.moveTo(ex,ey);
+      ctx.lineTo(ex-4*Math.cos(ang+0.4),ey-4*Math.sin(ang+0.4));
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function render(){
+  ctx.clearRect(0,0,W(),H());
+  // background grid
+  ctx.strokeStyle='rgba(0,255,180,0.025)'; ctx.lineWidth=0.5;
+  for(let gx=0;gx<W();gx+=60){ ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H());ctx.stroke(); }
+  for(let gy=0;gy<H();gy+=60){ ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W(),gy);ctx.stroke(); }
+
+  if(showField) drawField();
+  if(showShells) drawShells();
+  drawNodes();
+  if(showParts) drawParticles();
+  if(showVec) drawVectors();
+}
+
+// ── PROJECTION DIAGRAM ──
+function drawProjDiagram(){
+  const pw=PC.width, ph=PC.height;
+  pctx.clearRect(0,0,pw,ph);
+  pctx.fillStyle='#020405'; pctx.fillRect(0,0,pw,ph);
+
+  // draw 5 axes from center
+  const cx=pw*0.5, cy=ph*0.55;
+  const axes=[
+    {name:'x', angle:-Math.PI/2+0.4, col:'#00c8ff'},
+    {name:'y', angle:-Math.PI/2-0.4, col:'#00c8ff'},
+    {name:'z', angle:0, col:'rgba(0,200,255,0.4)'},
+    {name:'Φ', angle:-Math.PI/2+0.4+rotPhi*0.3, col:'#ff3d6e'},
+    {name:'∇C',angle:-Math.PI/2-0.4+rotGrad*0.3, col:'#7b61ff'},
+  ];
+  const R=ph*0.42;
+  for(const ax of axes){
+    const ex=cx+Math.cos(ax.angle)*R;
+    const ey=cy+Math.sin(ax.angle)*R;
+    pctx.strokeStyle=ax.col; pctx.lineWidth=1;
+    pctx.beginPath(); pctx.moveTo(cx,cy); pctx.lineTo(ex,ey); pctx.stroke();
+    pctx.fillStyle=ax.col; pctx.font='bold 9px IBM Plex Mono,monospace';
+    pctx.fillText(ax.name, ex+(Math.cos(ax.angle)>0?4:-12), ey+4);
+  }
+  // center dot
+  pctx.fillStyle='rgba(0,255,180,0.6)'; pctx.beginPath(); pctx.arc(cx,cy,3,0,Math.PI*2); pctx.fill();
+  // rotation angles
+  pctx.fillStyle='rgba(255,61,110,0.6)'; pctx.font='8px IBM Plex Mono,monospace';
+  pctx.fillText(`Φ rot: ${rotPhi.toFixed(2)}rad`, 4, ph-14);
+  pctx.fillStyle='rgba(123,97,255,0.6)';
+  pctx.fillText(`∇C rot: ${rotGrad.toFixed(2)}rad`, 4, ph-4);
+}
+
+// ── SPARKLINES ──
+const SPARK_COLORS={coh:'#00ffb4',phi:'#ff3d6e',grad:'#7b61ff',nrg:'#ffb300',bnd:'#ff3d6e',trb:'#00c8ff'};
+function drawSpark(id,data,col){
+  const c=document.getElementById('sp-'+id); if(!c) return;
+  const cx=c.getContext('2d');
+  c.width=c.clientWidth||160; c.height=c.clientHeight||40;
+  cx.clearRect(0,0,c.width,c.height);
+  if(data.length<2) return;
+  const max=Math.max(...data,0.001);
+  cx.strokeStyle=col; cx.lineWidth=1.2; cx.beginPath();
+  data.forEach((v,i)=>{
+    const x=i/(data.length-1)*c.width;
+    const y=c.height-(v/max)*c.height*0.88;
+    i===0?cx.moveTo(x,y):cx.lineTo(x,y);
+  });
+  cx.stroke();
+}
+
+// ── TELEMETRY ──
+function updateTelemetry(){
+  const coh=particles.filter(p=>p.coh>phi_tol).length;
+  const cohPct=particles.length>0?coh/particles.length*100:0;
+  const avgPhi=particles.reduce((s,p)=>s+p.phi,0)/(particles.length||1);
+  const phiDrift=particles.reduce((s,p)=>s+Math.abs(p.vphi),0)/(particles.length||1);
+  const avgGrad=particles.reduce((s,p)=>s+Math.abs(p.gradC),0)/(particles.length||1);
+  const energy=nodes.reduce((s,n)=>s+n.amp,0)*rho_G*kappa;
+  const turbulence=Math.sqrt(particles.slice(0,100).reduce((s,p)=>s+p.vx*p.vx+p.vy*p.vy,0)/100);
+
+  const s=id=>document.getElementById(id);
+  const set=(id,v)=>{const el=s(id);if(el)el.textContent=v;};
+  const bar=(id,p)=>{const el=s(id);if(el)el.style.width=cl(p,0,100)+'%';};
+
+  set('m-coh',cohPct.toFixed(0));      bar('mb-coh',cohPct);
+  set('m-phi',phiDrift.toFixed(4));    bar('mb-phi',phiDrift*500);
+  set('m-grad',avgGrad.toFixed(4));    bar('mb-grad',avgGrad*200);
+  set('m-nrg',energy.toFixed(2));      bar('mb-nrg',cl(energy/60*100,0,100));
+  set('m-bnd',totalBnd);               bar('mb-bnd',cl(totalBnd/5000*100,0,100));
+  set('m-trb',turbulence.toFixed(4));  bar('mb-trb',cl(turbulence/2*100,0,100));
+
+  set('tb-t',(T/60).toFixed(3));
+  set('tb-frame',frame);
+  set('tb-n',particles.length);
+  set('tb-dphi',phiDrift.toFixed(4));
+  set('tb-rho',rho_G.toFixed(2));
+  set('tb-proj',`Φ:${rotPhi.toFixed(2)} ∇C:${rotGrad.toFixed(2)}`);
+  document.getElementById('ov-br').textContent='κ = '+kappa.toFixed(3);
+  document.getElementById('ov-tr').textContent='Φ rot '+rotPhi.toFixed(2);
+  document.getElementById('ov-bl').textContent='∇C rot '+rotGrad.toFixed(2);
+
+  function push(k,v){sparks[k].push(v);if(sparks[k].length>SMAX)sparks[k].shift();}
+  push('coh',cohPct); push('phi',phiDrift*200); push('grad',avgGrad*100);
+  push('nrg',energy); push('bnd',bndThisFrame); push('trb',turbulence*30);
+  for(const k of Object.keys(sparks)) drawSpark(k,sparks[k],SPARK_COLORS[k]);
+
+  if(frame-lastHistFrame>=30){
+    history.push({
+      frame,time:(T/60).toFixed(3),
+      kappa:kappa.toFixed(4),phi_tol:phi_tol.toFixed(4),
+      rho_G:rho_G.toFixed(4),damping:damping.toFixed(4),
+      phi_coupling:phiCoupling.toFixed(4),grad_coupling:gradCoupling.toFixed(4),
+      particles:particles.length,coherent_pct:cohPct.toFixed(2),
+      phi_drift:phiDrift.toFixed(6),avg_grad_C:avgGrad.toFixed(6),
+      field_energy:energy.toFixed(4),boundary_events:totalBnd,
+      turbulence_rms:turbulence.toFixed(6),
+      rot_phi:rotPhi.toFixed(4),rot_gradC:rotGrad.toFixed(4),
+      node_count:nodes.length
+    });
+    lastHistFrame=frame;
+  }
+}
+
+// ── LOOP ──
+let lastTel=0;
+function loop(){
+  update();
+  render();
+  if(frame-lastTel>=5){
+    updateTelemetry();
+    drawProjDiagram();
+    lastTel=frame;
+  }
+  requestAnimationFrame(loop);
+}
+
+// ── CONTROLS ──
+function sl(sid,vid,onChange,decimals,col){
+  const el=document.getElementById(sid);
+  const vl=document.getElementById(vid);
+  if(!el) return;
+  el.addEventListener('input',()=>{
+    const v=parseFloat(el.value);
+    if(vl) vl.textContent=v.toFixed(decimals??3);
+    if(onChange) onChange(v);
+  });
+}
+
+sl('sr-phi','vr-phi',v=>rotPhi=v,2);
+sl('sr-grad','vr-grad',v=>rotGrad=v,2);
+sl('sr-rot','vr-rot',v=>autoRot=v,3);
+sl('sk','vk',v=>{kappa=v;log('param','κ → '+v.toFixed(3));},3);
+sl('sp','vp',v=>{phi_tol=v;log('param','φ_tol → '+v.toFixed(2));},2);
+sl('sg','vg',v=>{rho_G=v;log('param','ρG → '+v.toFixed(2));},2);
+sl('sd','vd',v=>damping=v,3);
+sl('spc','vpc',v=>{phiCoupling=v;log('param','Φ coupling → '+v.toFixed(2));},2);
+sl('sgc','vgc',v=>{gradCoupling=v;log('param','∇C coupling → '+v.toFixed(2));},2);
+sl('sn','vnp',v=>{nodeCount=v|0;document.getElementById('vnp').textContent=`${nodeCount} / ${partCount}`;initNodes(nodeCount);log('param','nodes → '+nodeCount);},0);
+sl('snp','vnp',v=>{partCount=v|0;document.getElementById('vnp').textContent=`${nodeCount} / ${partCount}`;initParts(partCount);log('param','particles → '+partCount);},0);
+
+function tog(id,onChange){
+  const el=document.getElementById(id);
+  let state=el.classList.contains('on');
+  el.addEventListener('click',()=>{
+    state=!state; el.classList.toggle('on',state); onChange(state);
+  });
+}
+
+tog('b-field',v=>showField=v);
+tog('b-parts',v=>showParts=v);
+tog('b-vec',v=>showVec=v);
+tog('b-shells',v=>showShells=v);
+tog('b-phi-tint',v=>showPhiTint=v);
+tog('b-grad-tint',v=>showGradTint=v);
+
+const play=document.getElementById('b-play');
+play.addEventListener('click',()=>{
+  running=!running;
+  play.textContent=running?'⏸ pause':'▶ play';
+  play.classList.toggle('on',running);
+  log('ctrl',running?'simulation resumed':'simulation paused');
+});
+
+document.getElementById('b-reset').addEventListener('click',()=>{init();log('ctrl','full reset');});
+document.getElementById('b-inject').addEventListener('click',()=>{
+  initNodes(nodeCount);
+  for(let i=0;i<150;i++) particles.push(makeP(rf(W()*.2,W()*.8),rf(H()*.2,H()*.7),1.0));
+  log('ev',`storm injected — 150 parcels, phi_coupling=${phiCoupling.toFixed(2)}, gradC_coupling=${gradCoupling.toFixed(2)}`);
+});
+
+document.getElementById('b-csv').addEventListener('click',()=>{
+  if(!history.length){alert('No data yet — wait a few seconds.');return;}
+  const cols=Object.keys(history[0]);
+  const csv=[cols.join(','),...history.map(r=>cols.map(k=>r[k]).join(','))].join('\n');
+  const a=Object.assign(document.createElement('a'),{
+    href:URL.createObjectURL(new Blob([csv],{type:'text/csv'})),
+    download:`gpm_5d_telemetry_${Date.now()}.csv`
+  });
+  a.click(); log('ev','CSV exported — '+history.length+' records, '+cols.length+' columns');
+});
+
+// ── LOG ──
+function log(type,msg){
+  const box=document.getElementById('log');
+  const ts=(T/60).toFixed(2);
+  const cls={init:'e',param:'e',ctrl:'a',ev:'e',warn:'w'}[type]||'e';
+  const line=document.createElement('div');
+  line.className='log-line';
+  line.innerHTML=`<span class="t">[${ts}s]</span> <span class="${cls}">${msg}</span>`;
+  box.appendChild(line);
+  box.scrollTop=box.scrollHeight;
+  if(box.children.length>150) box.removeChild(box.children[0]);
+}
+
+// resize phase canvas
+function resizePhase(){PC.width=PC.clientWidth||240;}
+resizePhase();
+window.addEventListener('resize',()=>{resize();resizePhase();});
+
+init();
+loop();
+</script>
+</body>
+</html>

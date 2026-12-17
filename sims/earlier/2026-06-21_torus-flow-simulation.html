@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Torus flow simulation</title>
+<style>
+  :root {
+    --bg: #0A0C10;
+    --panel: #15181F;
+    --panel-2: #1C2029;
+    --border: rgba(255,255,255,0.08);
+    --border-strong: rgba(255,255,255,0.18);
+    --text: #E9E8E2;
+    --text-dim: #9C9A92;
+    --text-faint: #65635C;
+    --mono: 'SF Mono', 'Consolas', 'Menlo', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); padding: 28px 18px 60px; }
+  .wrap { max-width: 800px; margin: 0 auto; }
+  header { margin-bottom: 22px; }
+  h1 { font-size: 19px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .subtitle { font-size: 13px; color: var(--text-dim); line-height: 1.6; margin: 0; max-width: 62ch; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .panel-title { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); margin: 0 0 12px; }
+  .control-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; }
+  @media (max-width: 540px) { .control-grid { grid-template-columns: 1fr; } }
+  .control-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+  .control-row label { font-size: 12.5px; color: var(--text-dim); min-width: 108px; flex-shrink: 0; }
+  input[type="range"] { flex: 1; -webkit-appearance: none; height: 3px; background: var(--border-strong); border-radius: 2px; outline: none; }
+  input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--text); cursor: pointer; border: 2px solid var(--bg); }
+  input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); cursor: pointer; border: 2px solid var(--bg); }
+  .control-row .val { font-family: var(--mono); font-size: 11.5px; font-weight: 600; min-width: 36px; text-align: right; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  button { font-family: var(--sans); font-size: 12.5px; color: var(--text); background: var(--panel-2); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 13px; cursor: pointer; transition: background 0.15s; }
+  button:hover { background: #262C38; }
+  button.primary { border-color: rgba(127,119,221,0.5); color: #C2BDF2; }
+  button.primary:hover { background: rgba(127,119,221,0.12); }
+  button.toggle.active { background: rgba(99,153,34,0.18); border-color: rgba(99,153,34,0.5); color: #A9D17C; }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--text-dim); margin: 12px 0 0; }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+  .canvas-wrap { display: flex; justify-content: center; padding: 6px 0 2px; touch-action: none; }
+  canvas { display: block; max-width: 100%; border-radius: 8px; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .canvas-hint { text-align: center; font-size: 11px; color: var(--text-faint); margin-top: 6px; }
+
+  .status-bar { display: flex; align-items: center; gap: 10px; background: var(--panel-2); border-radius: 8px; padding: 9px 13px; margin-top: 10px; font-size: 12.5px; color: var(--text-dim); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); flex-shrink: 0; }
+
+  .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-top: 12px; }
+  .metric-card { background: var(--panel-2); border-radius: 8px; padding: 9px 12px; }
+  .metric-label { font-size: 10px; color: var(--text-faint); margin: 0 0 3px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .metric-val { font-family: var(--mono); font-size: 13px; font-weight: 600; margin: 0; }
+
+  .body-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  @media (max-width: 480px) { .body-cards { grid-template-columns: 1fr; } }
+  .body-card { background: var(--panel-2); border-radius: 8px; padding: 11px 13px; }
+  .body-card .name { font-size: 11.5px; font-weight: 600; margin: 0 0 7px; }
+  .body-card .row { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-dim); padding: 2px 0; }
+  .body-card .row b { color: var(--text); font-family: var(--mono); font-weight: 600; }
+
+  .log-box { max-height: 190px; overflow-y: auto; background: var(--panel-2); border-radius: 8px; padding: 2px 13px; }
+  .log-entry { font-size: 11.5px; color: var(--text-dim); padding: 7px 0; border-bottom: 1px solid var(--border); line-height: 1.5; }
+  .log-entry:last-child { border-bottom: none; }
+  .log-entry .n { color: var(--text); font-family: var(--mono); font-weight: 600; }
+  .log-empty { font-size: 11.5px; color: var(--text-faint); padding: 12px 0; }
+
+  .note { font-size: 12px; color: var(--text-faint); line-height: 1.65; margin: 12px 0 0; }
+  .note b { color: var(--text-dim); font-weight: 600; }
+  .note.caution { color: #B08D6C; }
+
+  ::-webkit-scrollbar { width: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Torus flow simulation</h1>
+    <p class="subtitle">A true 3D rendering of a rotating toroidal fluid field, with vector-based shell precession and a particle advected by the actual local velocity field rather than a scripted path. Drag to orbit the camera. Exploratory toy — not a fit to any measured trajectory data.</p>
+  </header>
+
+  <div class="panel">
+    <p class="panel-title">Flow controls</p>
+    <div class="control-grid">
+      <div class="control-row"><label for="omegaT">Toroidal rate</label><input type="range" id="omegaT" min="-100" max="100" value="55" step="1"><span class="val" id="omegaT-out">55%</span></div>
+      <div class="control-row"><label for="omegaP">Poloidal rate</label><input type="range" id="omegaP" min="-100" max="100" value="35" step="1"><span class="val" id="omegaP-out">35%</span></div>
+      <div class="control-row"><label for="coupling">Shell coupling</label><input type="range" id="coupling" min="0" max="100" value="30" step="1"><span class="val" id="coupling-out">30%</span></div>
+      <div class="control-row"><label for="coreGravity">Core collapse</label><input type="range" id="coreGravity" min="0" max="100" value="0" step="1"><span class="val" id="coreGravity-out">0%</span></div>
+      <div class="control-row"><label for="visRadius">Visibility radius</label><input type="range" id="visRadius" min="8" max="60" value="26" step="1"><span class="val" id="visRadius-out">26</span></div>
+      <div class="control-row"><label for="viscosity">Viscosity</label><input type="range" id="viscosity" min="5" max="100" value="40" step="1"><span class="val" id="viscosity-out">40%</span></div>
+    </div>
+    <div class="btn-row">
+      <button id="dropBtn" class="primary">Drop both bodies</button>
+      <button id="fieldBtn" class="toggle">Show velocity field</button>
+      <button id="clearBtn">Clear trails and log</button>
+      <button id="resetBtn">Reset all</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="legend">
+      <span><span class="dot" style="background:#E0703F"></span>particle</span>
+      <span><span class="dot" style="background:#7FB04A"></span>observer</span>
+      <span><span class="dot" style="background:#5B9BD9"></span>observer visibility shell</span>
+      <span><span class="dot" style="background:none;border:1.3px solid #E9E8E2"></span>entry point</span>
+      <span><span class="dot" style="background:#E9E8E2"></span>exit point</span>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="scene" width="640" height="500"></canvas>
+    </div>
+    <p class="canvas-hint">Drag to orbit · scroll or pinch to zoom</p>
+
+    <div class="status-bar">
+      <span class="status-dot" id="visStatusDot"></span>
+      <span id="visStatusText">Particle not yet dropped</span>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric-card"><p class="metric-label">Toroidal</p><p class="metric-val" id="tHand">LH</p></div>
+      <div class="metric-card"><p class="metric-label">Poloidal</p><p class="metric-val" id="pHand">LH</p></div>
+      <div class="metric-card"><p class="metric-label">Shell precession</p><p class="metric-val" id="precessionAmt">0°</p></div>
+      <div class="metric-card"><p class="metric-label">Separation</p><p class="metric-val" id="separationAmt">0%</p></div>
+      <div class="metric-card"><p class="metric-label">Passes logged</p><p class="metric-val" id="passCount">0</p></div>
+    </div>
+
+    <div class="body-cards">
+      <div class="body-card">
+        <p class="name" style="color:#E0875E">Particle (outer)</p>
+        <div class="row"><span>Local field speed</span><b id="pSpeed">0%</b></div>
+        <div class="row"><span>Tube radius</span><b id="pRadius">0%</b></div>
+        <div class="row"><span>Orbits done</span><b id="pOrbits">0</b></div>
+      </div>
+      <div class="body-card">
+        <p class="name" style="color:#8FC25A">Observer (embedded)</p>
+        <div class="row"><span>Local field speed</span><b id="oSpeed">0%</b></div>
+        <div class="row"><span>Tube radius</span><b id="oRadius">0%</b></div>
+        <div class="row"><span>Orbits done</span><b id="oOrbits">0</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <p class="panel-title">Visibility pass log (most recent first)</p>
+    <div class="log-box" id="passLog"><p class="log-empty">No passes yet — drop both bodies and let the particle's path carry it through the observer's visibility radius.</p></div>
+    <p class="note">The observer only registers the particle when it is physically within the visibility radius — pure distance in 3D space, not direction or side. Each crossing is marked at the particle's true position in the main view, and logged below with entry/exit bearing (as a clock position relative to the observer) and pass duration.</p>
+  </div>
+
+  <div class="panel">
+    <p class="note"><b>What changed in this version:</b> the particle is no longer eased toward a target position — its velocity at every instant is computed directly from an analytic toroidal + poloidal + (optional) core-collapse vector field, the same way a real tracer particle in a fluid simulation is advected by the local flow. The torus is rendered with true 3D rotation matrices and a real camera (drag to orbit, scroll to zoom), not a flattened projection. The shell's precession is now driven by an actual angular momentum vector sum between the toroidal and poloidal components, rather than a scripted wobble.</p>
+    <p class="note">Viscosity controls how quickly the shell's rotation settles toward equilibrium with the internal field, and how strongly secondary (poloidal) circulation develops from the primary toroidal flow — higher viscosity couples the two more tightly and settles faster.</p>
+    <p class="note caution">This remains a toy for building physical intuition. The velocity field is a hand-specified analytic approximation, not a solution to the Navier–Stokes equations, and the precession model is a simplified rigid-body approximation, not a full inertia-tensor simulation. It is not a fit to, or evidence for, any model of real measured trajectories.</p>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const cx = W/2, cy = H/2;
+
+  // ---------- Geometry constants ----------
+  const R = 130;      // major radius (toroidal)
+  const tubeR = 50;    // minor radius (poloidal, tube thickness)
+
+  // ---------- Camera (orbit controls) ----------
+  let camYaw = 0.5, camPitch = 0.45, camDist = 480;
+  let dragging = false, lastX = 0, lastY = 0;
+
+  canvas.addEventListener('pointerdown', e=>{ dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerup', ()=> dragging = false);
+  canvas.addEventListener('pointercancel', ()=> dragging = false);
+  canvas.addEventListener('pointermove', e=>{
+    if (!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    camYaw += dx*0.008;
+    camPitch = Math.max(-1.4, Math.min(1.4, camPitch + dy*0.008));
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  canvas.addEventListener('wheel', e=>{
+    e.preventDefault();
+    camDist = Math.max(220, Math.min(900, camDist + e.deltaY*0.6));
+  }, { passive:false });
+
+  // ---------- 3D math ----------
+  function rotateY(p, a){
+    const c=Math.cos(a), s=Math.sin(a);
+    return { x: p.x*c + p.z*s, y: p.y, z: -p.x*s + p.z*c };
+  }
+  function rotateX(p, a){
+    const c=Math.cos(a), s=Math.sin(a);
+    return { x: p.x, y: p.y*c - p.z*s, z: p.y*s + p.z*c };
+  }
+  function project3D(p){
+    // world -> camera space (orbit around origin)
+    let q = rotateY(p, camYaw);
+    q = rotateX(q, camPitch);
+    const scale = camDist/(camDist + q.z);
+    return { x: cx + q.x*scale, y: cy + q.y*scale*-1 + 30, scale, z: q.z };
+  }
+
+  // torus surface point given toroidal angle (theta) and poloidal angle (phi),
+  // with optional shell roll/tilt (precession) applied as extra rotation
+  function torusPoint(theta, phi, radialFrac, shellQuat){
+    const localR = tubeR*radialFrac;
+    const x = (R + localR*Math.cos(phi)) * Math.cos(theta);
+    const z = (R + localR*Math.cos(phi)) * Math.sin(theta);
+    const y = localR*Math.sin(phi);
+    let p = { x, y, z };
+    p = rotateX(p, shellQuat.tiltX);
+    p = rotateY(p, shellQuat.tiltY);
+    return p;
+  }
+
+  // ---------- UI refs ----------
+  const omegaTSlider = document.getElementById('omegaT');
+  const omegaPSlider = document.getElementById('omegaP');
+  const couplingSlider = document.getElementById('coupling');
+  const coreGravitySlider = document.getElementById('coreGravity');
+  const visRadiusSlider = document.getElementById('visRadius');
+  const viscositySlider = document.getElementById('viscosity');
+  const omegaTOut = document.getElementById('omegaT-out');
+  const omegaPOut = document.getElementById('omegaP-out');
+  const couplingOut = document.getElementById('coupling-out');
+  const coreGravityOut = document.getElementById('coreGravity-out');
+  const visRadiusOut = document.getElementById('visRadius-out');
+  const viscosityOut = document.getElementById('viscosity-out');
+  const tHandEl = document.getElementById('tHand');
+  const pHandEl = document.getElementById('pHand');
+  const precessionEl = document.getElementById('precessionAmt');
+  const separationEl = document.getElementById('separationAmt');
+  const passCountEl = document.getElementById('passCount');
+  const visStatusDot = document.getElementById('visStatusDot');
+  const visStatusText = document.getElementById('visStatusText');
+  const passLogEl = document.getElementById('passLog');
+  const dropBtn = document.getElementById('dropBtn');
+  const fieldBtn = document.getElementById('fieldBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const pSpeedEl=document.getElementById('pSpeed'), pRadiusEl=document.getElementById('pRadius'), pOrbitsEl=document.getElementById('pOrbits');
+  const oSpeedEl=document.getElementById('oSpeed'), oRadiusEl=document.getElementById('oRadius'), oOrbitsEl=document.getElementById('oOrbits');
+
+  function updateHandLabels(){
+    const ot = parseFloat(omegaTSlider.value), op = parseFloat(omegaPSlider.value);
+    tHandEl.textContent = ot===0?'still':(ot>0?'LH':'RH');
+    pHandEl.textContent = op===0?'still':(op>0?'LH':'RH');
+  }
+  updateHandLabels();
+  omegaTSlider.addEventListener('input',()=>{omegaTOut.textContent=omegaTSlider.value+'%';updateHandLabels();});
+  omegaPSlider.addEventListener('input',()=>{omegaPOut.textContent=omegaPSlider.value+'%';updateHandLabels();});
+  couplingSlider.addEventListener('input',()=>{couplingOut.textContent=couplingSlider.value+'%';});
+  coreGravitySlider.addEventListener('input',()=>{coreGravityOut.textContent=coreGravitySlider.value+'%';});
+  visRadiusSlider.addEventListener('input',()=>{visRadiusOut.textContent=visRadiusSlider.value;});
+  viscositySlider.addEventListener('input',()=>{viscosityOut.textContent=viscositySlider.value+'%';});
+
+  let showField = false;
+  fieldBtn.addEventListener('click', ()=>{ showField = !showField; fieldBtn.classList.toggle('active', showField); });
+
+  // ---------- Simulation state ----------
+  let shellTiltX = 0, shellTiltY = 0;
+  let shellRoll = 0;            // accumulated toroidal roll of the shell itself
+  let precessPhase = 0;
+  let particle = null, observer = null;
+  let trail = [], obsTrail = [];
+  let worldMarkers = [];
+  let t = 0, frameCount = 0;
+  let wasVisible = false, passStartFrame = 0, passStartBearing = '';
+  let passLog = [];
+
+  // Analytic velocity field: given a point in (theta, phi, radialFrac) torus coordinates,
+  // returns the local flow velocity as a (dTheta, dPhi, dRadial) tuple.
+  // This is what makes the particle "advected" rather than scripted: every step asks
+  // the field what the flow is doing *right there*, rather than following a precomputed path.
+  function fieldVelocity(theta, phi, radialFrac, ot, op, coreGravity, viscosity){
+    const dTheta = ot * 0.022 * (0.5 + 0.5*radialFrac);
+    // secondary poloidal circulation induced by toroidal shear, scaled by viscosity coupling
+    const inducedPoloidal = ot * viscosity * 0.35 * Math.sin(phi + Math.PI/2);
+    const dPhi = op*0.035 + inducedPoloidal*0.01;
+    let dRadial = 0;
+    if (coreGravity > 0){
+      dRadial -= coreGravity * 0.018 * radialFrac; // pulls inward toward tube centerline
+    } else {
+      dRadial += (1 - radialFrac) * 0.01; // mild natural outward settle toward tube wall
+    }
+    return { dTheta, dPhi, dRadial };
+  }
+
+  function makeBody(theta, phi, radialFrac){
+    return { theta, phi, radialFrac, totalTheta: 0 };
+  }
+
+  function stepBody(body, ot, op, coreGravity, viscosity){
+    const v = fieldVelocity(body.theta, body.phi, body.radialFrac, ot, op, coreGravity, viscosity);
+    body.theta += v.dTheta;
+    body.phi += v.dPhi;
+    body.radialFrac = Math.max(0.04, Math.min(1.0, body.radialFrac + v.dRadial));
+    body.totalTheta += Math.abs(v.dTheta);
+    const speed = Math.hypot(v.dTheta*40, v.dPhi*40, v.dRadial*200);
+    const orbits = Math.floor(body.totalTheta/(Math.PI*2));
+    return { speed, orbits };
+  }
+
+  function worldPos(body, shellQuat){
+    return torusPoint(body.theta, body.phi, body.radialFrac, shellQuat);
+  }
+
+  function bearingLabel(dx, dy){
+    let ang = Math.atan2(-dy, dx) * 180/Math.PI;
+    if (ang<0) ang += 360;
+    const clockPos = Math.round(((90-ang+360)%360)/30) || 12;
+    return clockPos + " o'clock";
+  }
+
+  function addLogEntry(text){
+    passLog.unshift(text);
+    if (passLog.length>40) passLog.pop();
+    passCountEl.textContent = String(passLog.length);
+    passLogEl.innerHTML = passLog.map(t=>`<p class="log-entry">${t}</p>`).join('');
+  }
+
+  function dropMarker(kind, p3d){
+    worldMarkers.push({ kind, p: p3d });
+    if (worldMarkers.length > 240) worldMarkers.shift();
+  }
+
+  // ---------- Rendering ----------
+  function drawTorus(shellQuat){
+    const nSeg = 40, nTube = 16;
+    const faces = [];
+    for (let i=0;i<nSeg;i++){
+      const a0 = (i/nSeg)*Math.PI*2, a1 = ((i+1)/nSeg)*Math.PI*2;
+      for (let j=0;j<nTube;j++){
+        const b0 = (j/nTube)*Math.PI*2, b1 = ((j+1)/nTube)*Math.PI*2;
+        const p1 = torusPoint(a0,b0,1,shellQuat), p2 = torusPoint(a1,b0,1,shellQuat);
+        const p3 = torusPoint(a1,b1,1,shellQuat), p4 = torusPoint(a0,b1,1,shellQuat);
+        const c1=project3D(p1), c2=project3D(p2), c3=project3D(p3), c4=project3D(p4);
+        const avgZ = (p1.z+p2.z+p3.z+p4.z)/4;
+        // simple normal-based shading using midpoint phi
+        const midPhi = (b0+b1)/2;
+        const shade = 0.45 + 0.55*Math.max(0, Math.sin(midPhi+Math.PI/2));
+        faces.push({c1,c2,c3,c4, avgZ, shade});
+      }
+    }
+    faces.sort((a,b)=>a.avgZ-b.avgZ); // painter's algorithm, far to near
+    faces.forEach(f=>{
+      const r = Math.round(28 + f.shade*55);
+      const g = Math.round(40 + f.shade*70);
+      const b = Math.round(70 + f.shade*120);
+      ctx.beginPath();
+      ctx.moveTo(f.c1.x, f.c1.y);
+      ctx.lineTo(f.c2.x, f.c2.y);
+      ctx.lineTo(f.c3.x, f.c3.y);
+      ctx.lineTo(f.c4.x, f.c4.y);
+      ctx.closePath();
+      ctx.fillStyle = `rgba(${r},${g},${b},0.92)`;
+      ctx.fill();
+    });
+  }
+
+  function drawFieldArrows(shellQuat, ot, op, coreGravity, viscosity){
+    const samples = [];
+    for (let i=0;i<14;i++){
+      const theta = (i/14)*Math.PI*2;
+      for (let j=0;j<6;j++){
+        const phi = (j/6)*Math.PI*2;
+        const v = fieldVelocity(theta, phi, 0.8, ot, op, coreGravity, viscosity);
+        const p0 = torusPoint(theta, phi, 0.8, shellQuat);
+        const p1 = torusPoint(theta + v.dTheta*3, phi + v.dPhi*3, Math.max(0.1,Math.min(1,0.8+v.dRadial*3)), shellQuat);
+        samples.push({p0, p1, z:p0.z});
+      }
+    }
+    samples.sort((a,b)=>a.z-b.z);
+    samples.forEach(s=>{
+      const c0 = project3D(s.p0), c1 = project3D(s.p1);
+      ctx.beginPath();
+      ctx.moveTo(c0.x, c0.y);
+      ctx.lineTo(c1.x, c1.y);
+      ctx.strokeStyle = 'rgba(126,178,230,0.5)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      const ang = Math.atan2(c1.y-c0.y, c1.x-c0.x);
+      ctx.beginPath();
+      ctx.moveTo(c1.x, c1.y);
+      ctx.lineTo(c1.x - 4*Math.cos(ang-0.4), c1.y - 4*Math.sin(ang-0.4));
+      ctx.lineTo(c1.x - 4*Math.cos(ang+0.4), c1.y - 4*Math.sin(ang+0.4));
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(126,178,230,0.6)';
+      ctx.fill();
+    });
+  }
+
+  function drawTrail(points, color){
+    if (points.length < 2) return;
+    ctx.beginPath();
+    let started = false;
+    for (let i=0;i<points.length;i++){
+      const c = project3D(points[i]);
+      if (!started){ ctx.moveTo(c.x,c.y); started=true; } else ctx.lineTo(c.x,c.y);
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.globalAlpha = 0.85;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawDot(p3d, r, fill, stroke){
+    const c = project3D(p3d);
+    const rr = Math.max(2, r*c.scale);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, rr, 0, Math.PI*2);
+    if (fill){ ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke){ ctx.strokeStyle = stroke; ctx.lineWidth = 1.3; ctx.stroke(); }
+  }
+
+  function drawMarkers(){
+    worldMarkers.slice().sort((a,b)=>a.p.z-b.p.z).forEach(m=>{
+      if (m.kind==='entry') drawDot(m.p, 4, null, 'rgba(233,232,226,0.85)');
+      else drawDot(m.p, 2.6, 'rgba(233,232,226,0.85)', null);
+    });
+  }
+
+  function drawVisShell(centerPos, radius){
+    // approximate sphere as a few great-circle ellipses for a lightweight 3D feel
+    const segs = 28;
+    ctx.strokeStyle = 'rgba(91,155,217,0.45)';
+    ctx.lineWidth = 1;
+    for (let ring=0; ring<3; ring++){
+      ctx.beginPath();
+      for (let i=0;i<=segs;i++){
+        const a = (i/segs)*Math.PI*2;
+        let local;
+        if (ring===0) local = { x: radius*Math.cos(a), y: radius*Math.sin(a), z: 0 };
+        else if (ring===1) local = { x: radius*Math.cos(a), y: 0, z: radius*Math.sin(a) };
+        else local = { x: 0, y: radius*Math.cos(a), z: radius*Math.sin(a) };
+        const p = { x: centerPos.x+local.x, y: centerPos.y+local.y, z: centerPos.z+local.z };
+        const c = project3D(p);
+        if (i===0) ctx.moveTo(c.x,c.y); else ctx.lineTo(c.x,c.y);
+      }
+      ctx.stroke();
+    }
+  }
+
+  // ---------- Main loop ----------
+  function frame(){
+    t += 0.016;
+    frameCount++;
+    const ot = parseFloat(omegaTSlider.value)/100;
+    const op = parseFloat(omegaPSlider.value)/100;
+    const coupling = parseFloat(couplingSlider.value)/100;
+    const coreGravity = parseFloat(coreGravitySlider.value)/100;
+    const visR = parseFloat(visRadiusSlider.value);
+    const viscosity = parseFloat(viscositySlider.value)/100;
+
+    // ---- Shell precession driven by an angular-momentum-style vector sum ----
+    // Treat toroidal spin as a vector along world Y, poloidal spin as a vector along world X.
+    // Their cross-coupling (scaled by viscosity/coupling) drives a slow precession of the
+    // shell's own tilt — a simplified stand-in for gyroscopic torque from misaligned spin axes.
+    const Lt = ot, Lp = op;
+    const misalign = Math.abs(Lt) > 0.001 && Math.abs(Lp) > 0.001 ? Math.min(1, Math.abs(Lp/(Lt+1e-6))) : 0;
+    const precessRate = misalign * coupling * 0.4;
+    precessPhase += precessRate * 0.04;
+    const targetTiltX = Math.sin(precessPhase) * misalign * coupling * 0.5;
+    const targetTiltY = Math.cos(precessPhase*0.7) * misalign * coupling * 0.3;
+    shellTiltX += (targetTiltX - shellTiltX) * 0.03;
+    shellTiltY += (targetTiltY - shellTiltY) * 0.03;
+    const counterSpin = -Math.hypot(ot,op) * coupling * 0.5;
+    shellRoll += counterSpin*0.015 + ot*0.0015*(1-coupling*0.5);
+    precessionEl.textContent = Math.round((Math.abs(shellTiltX)+Math.abs(shellTiltY))*60) + '°';
+
+    const shellQuat = { tiltX: shellTiltX, tiltY: shellTiltY + shellRoll };
+
+    // ---- Clear & draw ----
+    ctx.clearRect(0,0,W,H);
+    drawTorus(shellQuat);
+    if (showField) drawFieldArrows(shellQuat, ot, op, coreGravity, viscosity);
+
+    let pWorld=null, oWorld=null;
+
+    if (particle){
+      const r = stepBody(particle, ot, op, coreGravity, viscosity);
+      pWorld = worldPos(particle, shellQuat);
+      pSpeedEl.textContent = Math.round(Math.min(100,r.speed*8))+'%';
+      pRadiusEl.textContent = Math.round(particle.radialFrac*100)+'%';
+      pOrbitsEl.textContent = String(r.orbits);
+      trail.push(pWorld);
+      if (trail.length>260) trail.shift();
+    }
+    if (observer){
+      const r = stepBody(observer, ot*0.3, op*0.3, coreGravity*0.5, viscosity);
+      oWorld = worldPos(observer, shellQuat);
+      oSpeedEl.textContent = Math.round(Math.min(100,r.speed*8))+'%';
+      oRadiusEl.textContent = Math.round(observer.radialFrac*100)+'%';
+      oOrbitsEl.textContent = String(r.orbits);
+      obsTrail.push(oWorld);
+      if (obsTrail.length>260) obsTrail.shift();
+    }
+
+    drawTrail(trail, '#E0703F');
+    drawTrail(obsTrail, '#7FB04A');
+    drawMarkers();
+
+    if (oWorld){
+      drawVisShell(oWorld, visR);
+    }
+    if (pWorld) drawDot(pWorld, 5.5, '#E0703F', '#8C3F1F');
+    if (oWorld) drawDot(oWorld, 5.5, '#7FB04A', '#43631F');
+
+    if (pWorld && oWorld){
+      const dx = pWorld.x-oWorld.x, dy = pWorld.y-oWorld.y, dz = pWorld.z-oWorld.z;
+      const dist = Math.hypot(dx,dy,dz);
+      const sepPct = Math.round((dist/(R+tubeR))*100);
+      separationEl.textContent = sepPct+'%';
+      const isVisible = dist <= visR;
+
+      if (isVisible && !wasVisible){
+        passStartFrame = frameCount;
+        passStartBearing = bearingLabel(dx,dy);
+        visStatusDot.style.background = '#7FB04A';
+        visStatusText.textContent = `Visible now — entered from ${passStartBearing}`;
+        dropMarker('entry', pWorld);
+      } else if (isVisible){
+        visStatusDot.style.background = '#7FB04A';
+        visStatusText.textContent = `Visible — separation ${sepPct}%`;
+      } else if (!isVisible && wasVisible){
+        const durSec = ((frameCount-passStartFrame)/60).toFixed(1);
+        const exitBearing = bearingLabel(dx,dy);
+        addLogEntry(`<span class="n">Pass</span> — entered ${passStartBearing}, exited ${exitBearing}, lasted ${durSec}s.`);
+        visStatusDot.style.background = 'var(--border-strong)';
+        visStatusText.textContent = "Not visible — outside observer's range";
+        dropMarker('exit', pWorld);
+      } else {
+        visStatusDot.style.background = 'var(--border-strong)';
+        visStatusText.textContent = `Not visible — ${sepPct}% separation`;
+      }
+      wasVisible = isVisible;
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  dropBtn.addEventListener('click',()=>{
+    particle = makeBody(0, 0, 1.0);
+    observer = makeBody(0.4, 0.6, 0.2);
+    trail = []; obsTrail = []; worldMarkers = [];
+    wasVisible = false;
+  });
+  clearBtn.addEventListener('click',()=>{
+    trail = []; obsTrail = []; worldMarkers = [];
+    passLog = []; passCountEl.textContent='0';
+    passLogEl.innerHTML = '<p class="log-empty">No passes yet.</p>';
+  });
+  resetBtn.addEventListener('click',()=>{
+    particle=null; observer=null; trail=[]; obsTrail=[]; worldMarkers=[];
+    shellTiltX=0; shellTiltY=0; shellRoll=0; precessPhase=0; wasVisible=false;
+    separationEl.textContent='0%'; precessionEl.textContent='0°';
+    pSpeedEl.textContent='0%'; pRadiusEl.textContent='0%'; pOrbitsEl.textContent='0';
+    oSpeedEl.textContent='0%'; oRadiusEl.textContent='0%'; oOrbitsEl.textContent='0';
+    passLog=[]; passCountEl.textContent='0';
+    passLogEl.innerHTML = '<p class="log-empty">No passes yet.</p>';
+    visStatusDot.style.background = 'var(--border-strong)';
+    visStatusText.textContent = 'Particle not yet dropped';
+  });
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reuleaux Triangle Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0e0e12;color:#e0dfd8;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+#top-bar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#16161e;border-bottom:0.5px solid #2a2a38;flex-shrink:0}
+#top-bar h1{font-size:14px;font-weight:500;color:#c8c6be;letter-spacing:0.03em}
+.tab-group{display:flex;gap:4px;margin-left:auto}
+.tab{padding:5px 14px;border-radius:6px;border:0.5px solid #2a2a38;background:transparent;color:#888;font-size:12px;cursor:pointer;transition:all .15s}
+.tab.active{background:#23232f;color:#e0dfd8;border-color:#3a3a52}
+.tab:hover:not(.active){background:#1c1c28;color:#c8c6be}
+#main{display:flex;flex:1;min-height:0}
+#canvas-2d{background:#111118;border-right:0.5px solid #2a2a38;flex-shrink:0}
+#canvas-3d{flex:1;background:#0e0e12}
+#side-panel{width:240px;background:#13131a;border-left:0.5px solid #2a2a38;display:flex;flex-direction:column;overflow-y:auto;flex-shrink:0}
+.panel-section{padding:14px 14px 10px;border-bottom:0.5px solid #1e1e28}
+.panel-section h3{font-size:11px;font-weight:500;color:#666;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:10px}
+.control-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.control-row label{font-size:12px;color:#999;flex:1;min-width:0}
+.control-row .val{font-size:12px;color:#c8c6be;min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{flex:1;accent-color:#7f77dd;height:3px;cursor:pointer}
+.toggle-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer}
+.toggle-row label{font-size:12px;color:#999;flex:1;cursor:pointer}
+.toggle{width:28px;height:16px;border-radius:8px;background:#2a2a38;position:relative;transition:background .2s;flex-shrink:0;cursor:pointer}
+.toggle.on{background:#7f77dd}
+.toggle::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:transform .2s}
+.toggle.on::after{transform:translateX(12px)}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stat{background:#0e0e12;border-radius:6px;padding:8px;border:0.5px solid #1e1e28}
+.stat .label{font-size:10px;color:#555;margin-bottom:2px}
+.stat .value{font-size:13px;color:#c8c6be;font-weight:500}
+.legend-row{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.legend-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.legend-row span{font-size:11px;color:#888}
+#info-bar{padding:6px 16px;background:#16161e;border-top:0.5px solid #2a2a38;font-size:11px;color:#555;flex-shrink:0}
+canvas{display:block}
+.section-title{font-size:10px;color:#444;text-transform:uppercase;letter-spacing:0.1em;padding:8px 14px 4px;border-bottom:0.5px solid #1a1a24}
+</style>
+</head>
+<body>
+
+<div id="top-bar">
+  <h1>Reuleaux Triangle Explorer</h1>
+  <div class="tab-group">
+    <button class="tab active" onclick="setMode('2d3d')">2D + 3D</button>
+    <button class="tab" onclick="setMode('2d')">2D Only</button>
+    <button class="tab" onclick="setMode('3d')">3D Only</button>
+  </div>
+</div>
+
+<div id="main">
+  <canvas id="canvas-2d" width="420" height="420"></canvas>
+  <canvas id="canvas-3d"></canvas>
+  <div id="side-panel">
+
+    <div class="panel-section">
+      <h3>Fork angle probe</h3>
+      <div class="control-row">
+        <label>Distance d/s</label>
+        <span class="val" id="d-val">0.50</span>
+      </div>
+      <input type="range" id="d-slider" min="0" max="1" step="0.01" value="0.5" oninput="updateD(this.value)">
+      <div class="control-row" style="margin-top:8px">
+        <label>Fork angle θ</label>
+        <span class="val" id="theta-val">90.0°</span>
+      </div>
+      <div style="height:3px;border-radius:2px;background:#1e1e28;margin-top:4px">
+        <div id="theta-bar" style="height:3px;border-radius:2px;background:#7f77dd;width:75%"></div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>Scale</h3>
+      <div class="control-row">
+        <label>Side length s</label>
+        <span class="val" id="s-val">1.0</span>
+      </div>
+      <input type="range" id="s-slider" min="0.3" max="2.0" step="0.05" value="1.0" oninput="updateS(this.value)">
+    </div>
+
+    <div class="panel-section">
+      <h3>2D layers</h3>
+      <div class="toggle-row" onclick="toggle('showCircles')">
+        <div class="toggle on" id="tog-showCircles"></div>
+        <label>Full circles</label>
+      </div>
+      <div class="toggle-row" onclick="toggle('showBoundary')">
+        <div class="toggle on" id="tog-showBoundary"></div>
+        <label>RT boundary</label>
+      </div>
+      <div class="toggle-row" onclick="toggle('showVertices')">
+        <div class="toggle on" id="tog-showVertices"></div>
+        <label>Vertex points (Type 1)</label>
+      </div>
+      <div class="toggle-row" onclick="toggle('showExternal')">
+        <div class="toggle on" id="tog-showExternal"></div>
+        <label>External points (Type 2)</label>
+      </div>
+      <div class="toggle-row" onclick="toggle('showHexagram')">
+        <div class="toggle on" id="tog-showHexagram"></div>
+        <label>Hexagram</label>
+      </div>
+      <div class="toggle-row" onclick="toggle('showFork')">
+        <div class="toggle on" id="tog-showFork"></div>
+        <label>Fork probe</label>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>3D rotation</h3>
+      <div class="control-row">
+        <label>Shape X</label>
+        <span class="val" id="rx-val">0°</span>
+      </div>
+      <input type="range" id="rx-slider" min="-180" max="180" step="1" value="0" oninput="update3D('rx',this.value)">
+      <div class="control-row">
+        <label>Shape Y</label>
+        <span class="val" id="ry-val">0°</span>
+      </div>
+      <input type="range" id="ry-slider" min="-180" max="180" step="1" value="0" oninput="update3D('ry',this.value)">
+      <div class="control-row">
+        <label>Shell X</label>
+        <span class="val" id="srx-val">0°</span>
+      </div>
+      <input type="range" id="srx-slider" min="-180" max="180" step="1" value="0" oninput="update3D('srx',this.value)">
+      <div class="control-row">
+        <label>Shell Y</label>
+        <span class="val" id="sry-val">0°</span>
+      </div>
+      <input type="range" id="sry-slider" min="-180" max="180" step="1" value="0" oninput="update3D('sry',this.value)">
+      <div style="margin-top:8px;font-size:11px;color:#444">Or drag canvas to orbit · scroll to zoom</div>
+    </div>
+
+    <div class="panel-section">
+      <h3>3D layers</h3>
+      <div class="toggle-row" onclick="toggle('showTetra')">
+        <div class="toggle on" id="tog-showTetra"></div>
+        <label>Tetrahedron edges</label>
+      </div>
+      <div class="toggle-row" onclick="toggle('showSpheres')">
+        <div class="toggle on" id="tog-showSpheres"></div>
+        <label>Sphere wireframes</label>
+      </div>
+      <div class="toggle-row" onclick="toggle('showShell')">
+        <div class="toggle on" id="tog-showShell"></div>
+        <label>Membrane shell</label>
+      </div>
+      <div class="toggle-row" onclick="toggle('showRTSolid')">
+        <div class="toggle on" id="tog-showRTSolid"></div>
+        <label>RT solid interior</label>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>Derived measurements</h3>
+      <div class="stat-grid">
+        <div class="stat"><div class="label">Vertex→centroid</div><div class="value" id="m-vc">0.577s</div></div>
+        <div class="stat"><div class="label">Ext→centroid</div><div class="value" id="m-ec">1.155s</div></div>
+        <div class="stat"><div class="label">Ext-ext dist</div><div class="value" id="m-ee">2.000s</div></div>
+        <div class="stat"><div class="label">Ratio ext/vtx</div><div class="value">2.000</div></div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>Legend</h3>
+      <div class="legend-row"><div class="legend-dot" style="background:#e05555"></div><span>Circle A / vertex A</span></div>
+      <div class="legend-row"><div class="legend-dot" style="background:#4a9e6b"></div><span>Circle B / vertex B</span></div>
+      <div class="legend-row"><div class="legend-dot" style="background:#4a7abf"></div><span>Circle C / vertex C</span></div>
+      <div class="legend-row"><div class="legend-dot" style="background:#c060c0"></div><span>Hexagram lines</span></div>
+      <div class="legend-row"><div class="legend-dot" style="background:#f0c040"></div><span>Fork probe</span></div>
+      <div class="legend-row"><div class="legend-dot" style="background:#7f77dd"></div><span>3D membrane shell</span></div>
+    </div>
+
+  </div>
+</div>
+
+<div id="info-bar">Six intersection points: three vertices (Type 1, arc-count 2/3, never-closing) · three external (Type 2, arc-count 2/3, resolved at 60°) · drag 3D view to orbit</div>
+
+<script>
+const TWO_PI = Math.PI * 2;
+const SQ3 = Math.sqrt(3);
+
+let state = {
+  s: 1.0, d: 0.5,
+  showCircles: true, showBoundary: true, showVertices: true,
+  showExternal: true, showHexagram: true, showFork: true,
+  showTetra: true, showSpheres: true, showShell: true, showRTSolid: true,
+  rx: 0, ry: 0, srx: 0, sry: 0
+};
+
+function toggle(key) {
+  state[key] = !state[key];
+  const el = document.getElementById('tog-' + key);
+  if (el) el.classList.toggle('on', state[key]);
+  draw2D();
+  update3DVisibility();
+}
+
+function updateD(v) {
+  state.d = parseFloat(v);
+  const theta = (2*Math.PI/3 - 2*Math.asin(state.d / 2)) * 180 / Math.PI;
+  document.getElementById('d-val').textContent = parseFloat(v).toFixed(2);
+  document.getElementById('theta-val').textContent = theta.toFixed(1) + '°';
+  document.getElementById('theta-bar').style.width = (theta / 120 * 100) + '%';
+  draw2D();
+}
+
+function updateS(v) {
+  state.s = parseFloat(v);
+  document.getElementById('s-val').textContent = parseFloat(v).toFixed(2);
+  updateStats();
+  draw2D();
+  rebuildGeometry();
+}
+
+function update3D(key, v) {
+  state[key] = parseFloat(v);
+  document.getElementById(key + '-val').textContent = v + '°';
+  applyRotations();
+}
+
+function updateStats() {
+  const s = state.s;
+  document.getElementById('m-vc').textContent = (s/SQ3).toFixed(3) + 's';
+  document.getElementById('m-ec').textContent = (2*s/SQ3).toFixed(3) + 's';
+  document.getElementById('m-ee').textContent = (2*s).toFixed(3) + 's';
+}
+
+function setMode(m) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.remove('active'));
+  event.target.classList.add('active');
+  const c2 = document.getElementById('canvas-2d');
+  const c3 = document.getElementById('canvas-3d');
+  if (m === '2d') { c2.style.display='block'; c3.style.display='none'; }
+  else if (m === '3d') { c2.style.display='none'; c3.style.display='block'; }
+  else { c2.style.display='block'; c3.style.display='block'; }
+  resizeAll();
+}
+
+// ── 2D canvas ──────────────────────────────────────────────────────────────
+
+const c2 = document.getElementById('canvas-2d');
+const ctx = c2.getContext('2d');
+
+function vertices(s) {
+  const A = [0, 0];
+  const B = [s, 0];
+  const C = [s/2, s*SQ3/2];
+  const G = [s/2, s*SQ3/6];
+  const PAB = [s/2, -s*SQ3/2];
+  const PAC = [-s/2, s*SQ3/2];
+  const PBC = [3*s/2, s*SQ3/2];
+  return { A, B, C, G, PAB, PAC, PBC };
+}
+
+function draw2D() {
+  const W = c2.width, H = c2.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const s = state.s;
+  const pad = 60;
+  const range = s * 3.4;
+  const cx = W/2 - s*0.15;
+  const cy = H/2 + s*0.2;
+  const sc = Math.min((W - pad*2) / range, (H - pad*2) / range);
+
+  function tx(x) { return cx + x * sc; }
+  function ty(y) { return cy - y * sc; }
+
+  const v = vertices(s);
+  const pts = [v.A, v.B, v.C, v.PAB, v.PAC, v.PBC];
+
+  // Background
+  ctx.fillStyle = '#111118';
+  ctx.fillRect(0, 0, W, H);
+
+  const circColors = ['#e05555', '#4a9e6b', '#4a7abf'];
+  const centers = [v.A, v.B, v.C];
+
+  if (state.showCircles) {
+    centers.forEach((ctr, i) => {
+      ctx.beginPath();
+      ctx.arc(tx(ctr[0]), ty(ctr[1]), s * sc, 0, TWO_PI);
+      ctx.strokeStyle = circColors[i];
+      ctx.lineWidth = 1;
+      ctx.setLineDash([6, 4]);
+      ctx.globalAlpha = 0.5;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    });
+  }
+
+  if (state.showHexagram) {
+    const hexPairs = [
+      [v.A, v.PBC], [v.B, v.PAC], [v.C, v.PAB],
+      [v.PAC, v.PBC]
+    ];
+    ctx.strokeStyle = '#c060c0';
+    ctx.lineWidth = 0.8;
+    ctx.setLineDash([4, 4]);
+    ctx.globalAlpha = 0.4;
+    hexPairs.forEach(([p1, p2]) => {
+      ctx.beginPath();
+      ctx.moveTo(tx(p1[0]), ty(p1[1]));
+      ctx.lineTo(tx(p2[0]), ty(p2[1]));
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+
+  if (state.showBoundary) {
+    ctx.beginPath();
+    // Arc centred at A from B to C
+    const aA = tx(v.A[0]), aB = ty(v.A[1]);
+    const angB_A = Math.atan2(ty(v.B[1]) - aB, tx(v.B[0]) - aA);
+    const angC_A = Math.atan2(ty(v.C[1]) - aB, tx(v.C[0]) - aA);
+    ctx.arc(aA, aB, s * sc, angB_A, angC_A, false);
+
+    const bA = tx(v.B[0]), bB = ty(v.B[1]);
+    const angC_B = Math.atan2(ty(v.C[1]) - bB, tx(v.C[0]) - bA);
+    const angA_B = Math.atan2(ty(v.A[1]) - bB, tx(v.A[0]) - bA);
+    ctx.arc(bA, bB, s * sc, angC_B, angA_B, false);
+
+    const cA = tx(v.C[0]), cB = ty(v.C[1]);
+    const angA_C = Math.atan2(ty(v.A[1]) - cB, tx(v.A[0]) - cA);
+    const angB_C = Math.atan2(ty(v.B[1]) - cB, tx(v.B[0]) - cA);
+    ctx.arc(cA, cB, s * sc, angA_C, angB_C, false);
+
+    ctx.closePath();
+    ctx.strokeStyle = '#e0dfd8';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(127,119,221,0.06)';
+    ctx.fill();
+  }
+
+  if (state.showFork && state.d > 0 && state.d < SQ3) {
+    const u = state.d;
+    const theta = (2*Math.PI/3 - 2*Math.asin(u / 2));
+    const forkCx = tx(v.A[0]), forkCy = ty(v.A[1]);
+    const baseAngle = Math.atan2(ty(v.B[1]) - forkCy, tx(v.B[0]) - forkCx);
+    const arm1 = baseAngle;
+    const arm2 = baseAngle + theta;
+    const r = u * s * sc;
+
+    ctx.beginPath();
+    ctx.moveTo(forkCx, forkCy);
+    ctx.lineTo(forkCx + Math.cos(arm1) * r, forkCy + Math.sin(arm1) * r);
+    ctx.strokeStyle = '#f0c040';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(forkCx, forkCy);
+    ctx.lineTo(forkCx + Math.cos(arm2) * r, forkCy + Math.sin(arm2) * r);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(forkCx, forkCy, r * 0.35, arm1, arm2);
+    ctx.strokeStyle = 'rgba(240,192,64,0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  if (state.showVertices) {
+    centers.forEach((ctr, i) => {
+      ctx.beginPath();
+      ctx.arc(tx(ctr[0]), ty(ctr[1]), 5, 0, TWO_PI);
+      ctx.fillStyle = circColors[i];
+      ctx.fill();
+    });
+    ctx.fillStyle = '#999';
+    ctx.font = '11px system-ui';
+    [['A', v.A, -14, -6], ['B', v.B, 6, -6], ['C', v.C, 4, -8]].forEach(([l, p, dx, dy]) => {
+      ctx.fillText(l, tx(p[0]) + dx, ty(p[1]) + dy);
+    });
+  }
+
+  if (state.showExternal) {
+    const extPts = [[v.PAB, 'P_AB', 4, 12], [v.PAC, 'P_AC', -34, 4], [v.PBC, 'P_BC', 8, 4]];
+    extPts.forEach(([p, label, dx, dy]) => {
+      ctx.beginPath();
+      ctx.save();
+      ctx.translate(tx(p[0]), ty(p[1]));
+      for (let i = 0; i < 8; i++) {
+        ctx.lineTo(Math.cos(i * Math.PI/4) * 6, Math.sin(i * Math.PI/4) * 6);
+        ctx.lineTo(Math.cos((i + 0.5) * Math.PI/4) * 3, Math.sin((i + 0.5) * Math.PI/4) * 3);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#e0dfd8';
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#888';
+      ctx.font = '10px system-ui';
+      ctx.fillText(label, tx(p[0]) + dx, ty(p[1]) + dy);
+    });
+  }
+
+  // Centroid
+  ctx.beginPath();
+  ctx.moveTo(tx(v.G[0]) - 5, ty(v.G[1]));
+  ctx.lineTo(tx(v.G[0]) + 5, ty(v.G[1]));
+  ctx.moveTo(tx(v.G[0]), ty(v.G[1]) - 5);
+  ctx.lineTo(tx(v.G[0]), ty(v.G[1]) + 5);
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+// ── Three.js 3D ───────────────────────────────────────────────────────────
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas-3d'), antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setClearColor(0x0e0e12, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 100);
+camera.position.set(0, 0.5, 5);
+
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(2, 4, 3);
+scene.add(dirLight);
+
+// Pivot groups: shapeGroup rotates inner geometry, shellGroup rotates shell
+const shapeGroup = new THREE.Group();
+const shellGroup = new THREE.Group();
+scene.add(shapeGroup);
+scene.add(shellGroup);
+
+let tetraEdges, sphereWires, shellMesh, rtSolid;
+
+function tetraVerts(s) {
+  const v0 = new THREE.Vector3(0, 0, 0);
+  const v1 = new THREE.Vector3(s, 0, 0);
+  const v2 = new THREE.Vector3(s/2, s*SQ3/2, 0);
+  const v3 = new THREE.Vector3(s/2, s*SQ3/6, s*Math.sqrt(2/3));
+  return [v0, v1, v2, v3];
+}
+
+function rebuildGeometry() {
+  [tetraEdges, sphereWires, shellMesh, rtSolid].forEach(o => {
+    if (o) { o.parent && o.parent.remove(o); o.geometry && o.geometry.dispose(); }
+  });
+
+  const s = state.s;
+  const verts = tetraVerts(s);
+  const centroid3 = new THREE.Vector3().addVectors(verts[0], verts[1]).add(verts[2]).add(verts[3]).multiplyScalar(0.25);
+
+  // Center everything
+  verts.forEach(v => v.sub(centroid3));
+
+  // Tetrahedron edges
+  const edgePairs = [[0,1],[0,2],[1,2],[0,3],[1,3],[2,3]];
+  const edgeGeo = new THREE.BufferGeometry();
+  const edgePos = [];
+  edgePairs.forEach(([a, b]) => {
+    edgePos.push(verts[a].x, verts[a].y, verts[a].z,
+                 verts[b].x, verts[b].y, verts[b].z);
+  });
+  edgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3));
+  tetraEdges = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0x7f77dd, opacity: 0.8, transparent: true }));
+  shapeGroup.add(tetraEdges);
+
+  // Sphere wireframes at each vertex
+  const sColors = [0xe05555, 0x4a9e6b, 0x4a7abf, 0xc060c0];
+  const wires = [];
+  verts.forEach((v, i) => {
+    const geo = new THREE.SphereGeometry(s, 18, 12);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: sColors[i], wireframe: true, opacity: 0.12, transparent: true }));
+    mesh.position.copy(v);
+    wires.push(mesh);
+    shellGroup.add(mesh);
+  });
+  sphereWires = new THREE.Group();
+  sphereWires._children = wires;
+
+  // Membrane shell: union of 4 spheres approximated by sample points
+  const shellGeo = buildShellGeometry(verts, s);
+  const shellMat = new THREE.MeshPhongMaterial({
+    color: 0x7f77dd, opacity: 0.18, transparent: true,
+    side: THREE.DoubleSide, wireframe: false
+  });
+  shellMesh = new THREE.Mesh(shellGeo, shellMat);
+  shellGroup.add(shellMesh);
+
+  // RT solid (intersection of 4 spheres): approximate with marching-cubes-like point cloud → convex hull proxy
+  const rtGeo = buildRTSolidGeometry(verts, s);
+  const rtMat = new THREE.MeshPhongMaterial({ color: 0x4a9e6b, opacity: 0.35, transparent: true, side: THREE.DoubleSide });
+  rtSolid = new THREE.Mesh(rtGeo, rtMat);
+  shapeGroup.add(rtSolid);
+
+  applyRotations();
+  update3DVisibility();
+}
+
+function buildShellGeometry(verts, s) {
+  // Icosphere-ish: for each sphere, tessellate its surface, keep points inside at least one OTHER sphere
+  const geo = new THREE.BufferGeometry();
+  const positions = [];
+  const indices = [];
+
+  const seg = 20;
+  verts.forEach((center, ci) => {
+    for (let i = 0; i <= seg; i++) {
+      for (let j = 0; j <= seg; j++) {
+        const theta = (i / seg) * Math.PI;
+        const phi   = (j / seg) * TWO_PI;
+        const x = center.x + s * Math.sin(theta) * Math.cos(phi);
+        const y = center.y + s * Math.sin(theta) * Math.sin(phi);
+        const z = center.z + s * Math.cos(theta);
+        const p = new THREE.Vector3(x, y, z);
+        // On membrane = inside exactly 1, 2, or 3 of the OTHER spheres
+        const insideCount = verts.filter((ov, oi) => oi !== ci && ov.distanceTo(p) <= s + 0.001).length;
+        if (insideCount >= 1) {
+          positions.push(x, y, z);
+        }
+      }
+    }
+  });
+
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.computeVertexNormals();
+
+  // Use points since convex hull is complex; switch to points rendering
+  const pointsGeo = new THREE.BufferGeometry();
+  pointsGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  return pointsGeo;
+}
+
+function buildRTSolidGeometry(verts, s) {
+  // Intersection of 4 spheres: points inside ALL 4 spheres
+  const positions = [];
+  const N = 30;
+  const range = s * 1.2;
+  const cx = 0, cy = 0, cz = 0;
+  for (let i = 0; i <= N; i++) {
+    for (let j = 0; j <= N; j++) {
+      for (let k = 0; k <= N; k++) {
+        const x = cx - range/2 + (i/N) * range;
+        const y = cy - range/2 + (j/N) * range;
+        const z = cz - range/2 + (k/N) * range;
+        const p = new THREE.Vector3(x, y, z);
+        const inAll = verts.every(v => v.distanceTo(p) <= s + 0.001);
+        if (inAll) positions.push(x, y, z);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  return geo;
+}
+
+let shellPointsMesh, rtPointsMesh;
+
+function rebuildPoints() {
+  if (shellPointsMesh) { shellGroup.remove(shellPointsMesh); shellPointsMesh.geometry.dispose(); }
+  if (rtPointsMesh) { shapeGroup.remove(rtPointsMesh); rtPointsMesh.geometry.dispose(); }
+
+  const s = state.s;
+  const verts = tetraVerts(s);
+  const centroid3 = new THREE.Vector3().addVectors(verts[0], verts[1]).add(verts[2]).add(verts[3]).multiplyScalar(0.25);
+  verts.forEach(v => v.sub(centroid3));
+
+  // Shell points
+  const shellPositions = [];
+  const seg = 22;
+  verts.forEach((center, ci) => {
+    for (let i = 0; i <= seg; i++) {
+      for (let j = 0; j <= seg; j++) {
+        const theta = (i / seg) * Math.PI;
+        const phi   = (j / seg) * TWO_PI;
+        const x = center.x + s * Math.sin(theta) * Math.cos(phi);
+        const y = center.y + s * Math.sin(theta) * Math.sin(phi);
+        const z = center.z + s * Math.cos(theta);
+        const p = new THREE.Vector3(x, y, z);
+        const ic = verts.filter((ov, oi) => oi !== ci && ov.distanceTo(p) <= s + 0.005).length;
+        if (ic >= 1) { shellPositions.push(x, y, z); }
+      }
+    }
+  });
+  const shellGeo = new THREE.BufferGeometry();
+  shellGeo.setAttribute('position', new THREE.Float32BufferAttribute(shellPositions, 3));
+  shellPointsMesh = new THREE.Points(shellGeo, new THREE.PointsMaterial({ color: 0x7f77dd, size: 0.018, opacity: 0.55, transparent: true }));
+  shellGroup.add(shellPointsMesh);
+
+  // RT solid points
+  const rtPositions = [];
+  const N = 28;
+  const range = s * 1.4;
+  for (let i = 0; i <= N; i++) {
+    for (let j = 0; j <= N; j++) {
+      for (let k = 0; k <= N; k++) {
+        const x = -range/2 + (i/N)*range;
+        const y = -range/2 + (j/N)*range;
+        const z = -range/2 + (k/N)*range;
+        const p = new THREE.Vector3(x, y, z);
+        if (verts.every(v => v.distanceTo(p) <= s + 0.005)) {
+          rtPositions.push(x, y, z);
+        }
+      }
+    }
+  }
+  const rtGeo = new THREE.BufferGeometry();
+  rtGeo.setAttribute('position', new THREE.Float32BufferAttribute(rtPositions, 3));
+  rtPointsMesh = new THREE.Points(rtGeo, new THREE.PointsMaterial({ color: 0x4a9e6b, size: 0.025, opacity: 0.7, transparent: true }));
+  shapeGroup.add(rtPointsMesh);
+
+  // Tetra edges + sphere wires
+  const s2 = state.s;
+  const v2 = tetraVerts(s2);
+  const c2 = new THREE.Vector3().addVectors(v2[0], v2[1]).add(v2[2]).add(v2[3]).multiplyScalar(0.25);
+  v2.forEach(v => v.sub(c2));
+
+  // Remove old
+  while (shapeGroup.children.length) shapeGroup.remove(shapeGroup.children[0]);
+  while (shellGroup.children.length) shellGroup.remove(shellGroup.children[0]);
+  shapeGroup.add(rtPointsMesh);
+  shellGroup.add(shellPointsMesh);
+
+  // Re-add tetra edges
+  const edgePairs = [[0,1],[0,2],[1,2],[0,3],[1,3],[2,3]];
+  const ep = [];
+  edgePairs.forEach(([a, b]) => { ep.push(v2[a].x,v2[a].y,v2[a].z, v2[b].x,v2[b].y,v2[b].z); });
+  const eGeo = new THREE.BufferGeometry();
+  eGeo.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3));
+  tetraEdges = new THREE.LineSegments(eGeo, new THREE.LineBasicMaterial({ color: 0x7f77dd, opacity: 0.9, transparent: true }));
+  shapeGroup.add(tetraEdges);
+
+  // Sphere wireframes
+  const sColors = [0xe05555, 0x4a9e6b, 0x4a7abf, 0xc060c0];
+  v2.forEach((v, i) => {
+    const geo = new THREE.SphereGeometry(s2, 16, 10);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: sColors[i], wireframe: true, opacity: 0.1, transparent: true }));
+    mesh.position.copy(v);
+    sphereWires = mesh;
+    shellGroup.add(mesh);
+  });
+
+  update3DVisibility();
+  applyRotations();
+}
+
+function update3DVisibility() {
+  shapeGroup.traverse(o => {
+    if (o === shapeGroup) return;
+    if (o === tetraEdges) { if (o) o.visible = state.showTetra; }
+    else if (o === rtPointsMesh) { if (o) o.visible = state.showRTSolid; }
+  });
+  shellGroup.traverse(o => {
+    if (o === shellGroup) return;
+    if (o === shellPointsMesh) { if (o) o.visible = state.showShell; }
+    else { if (o) o.visible = state.showSpheres; }
+  });
+
+  if (tetraEdges) tetraEdges.visible = state.showTetra;
+  if (rtPointsMesh) rtPointsMesh.visible = state.showRTSolid;
+  if (shellPointsMesh) shellPointsMesh.visible = state.showShell;
+  shellGroup.children.forEach(c => {
+    if (c !== shellPointsMesh) c.visible = state.showSpheres;
+  });
+}
+
+function applyRotations() {
+  shapeGroup.rotation.x = state.rx * Math.PI / 180;
+  shapeGroup.rotation.y = state.ry * Math.PI / 180;
+  shellGroup.rotation.x = state.srx * Math.PI / 180;
+  shellGroup.rotation.y = state.sry * Math.PI / 180;
+}
+
+// Orbit controls (manual)
+let isDown = false, lastX = 0, lastY = 0;
+const c3el = document.getElementById('canvas-3d');
+
+c3el.addEventListener('mousedown', e => { isDown = true; lastX = e.clientX; lastY = e.clientY; });
+window.addEventListener('mouseup', () => isDown = false);
+window.addEventListener('mousemove', e => {
+  if (!isDown) return;
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  // Rotate everything together via camera azimuth/elevation stored as euler on a root group
+  shapeGroup.rotation.y += dx * 0.008;
+  shapeGroup.rotation.x += dy * 0.008;
+  shellGroup.rotation.y += dx * 0.008;
+  shellGroup.rotation.x += dy * 0.008;
+  // Sync sliders
+  state.ry = shapeGroup.rotation.y * 180 / Math.PI;
+  state.rx = shapeGroup.rotation.x * 180 / Math.PI;
+  document.getElementById('rx-slider').value = state.rx;
+  document.getElementById('ry-slider').value = state.ry;
+  document.getElementById('rx-val').textContent = Math.round(state.rx) + '°';
+  document.getElementById('ry-val').textContent = Math.round(state.ry) + '°';
+});
+c3el.addEventListener('wheel', e => {
+  camera.position.z = Math.max(1.5, Math.min(12, camera.position.z + e.deltaY * 0.005));
+  e.preventDefault();
+}, { passive: false });
+
+// Touch support
+let lastTouchDist = null;
+c3el.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) { isDown = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }
+  if (e.touches.length === 2) { lastTouchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }
+});
+c3el.addEventListener('touchend', () => { isDown = false; lastTouchDist = null; });
+c3el.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && isDown) {
+    const dx = e.touches[0].clientX - lastX;
+    const dy = e.touches[0].clientY - lastY;
+    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    shapeGroup.rotation.y += dx * 0.01;
+    shapeGroup.rotation.x += dy * 0.01;
+    shellGroup.rotation.y += dx * 0.01;
+    shellGroup.rotation.x += dy * 0.01;
+  }
+  if (e.touches.length === 2 && lastTouchDist !== null) {
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    camera.position.z = Math.max(1.5, Math.min(12, camera.position.z - (d - lastTouchDist) * 0.02));
+    lastTouchDist = d;
+  }
+}, { passive: false });
+
+function resizeAll() {
+  const main = document.getElementById('main');
+  const panel = document.querySelector('#side-panel');
+  const c2el = document.getElementById('canvas-2d');
+  const c3el = document.getElementById('canvas-3d');
+  const totalW = main.clientWidth;
+  const panelW = panel.clientWidth;
+  const H = main.clientHeight;
+
+  const c2showing = c2el.style.display !== 'none';
+  const c3showing = c3el.style.display !== 'none';
+
+  if (c2showing && c3showing) {
+    const half = Math.floor((totalW - panelW) / 2);
+    c2el.width = half; c2el.height = H;
+    c2el.style.width = half + 'px'; c2el.style.height = H + 'px';
+    renderer.setSize(totalW - panelW - half, H);
+  } else if (c2showing) {
+    c2el.width = totalW - panelW; c2el.height = H;
+    c2el.style.width = (totalW - panelW) + 'px'; c2el.style.height = H + 'px';
+  } else {
+    renderer.setSize(totalW - panelW, H);
+  }
+
+  camera.aspect = c3el.clientWidth / c3el.clientHeight;
+  camera.updateProjectionMatrix();
+  draw2D();
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', resizeAll);
+
+// Init
+updateStats();
+updateD(0.5);
+rebuildPoints();
+resizeAll();
+animate();
+draw2D();
+</script>
+</body>
+</html>

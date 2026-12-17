@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Galaxy Simulation</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#000; color:#ccc;
+  font-family:'Courier New', monospace;
+  overflow:hidden; width:100vw; height:100vh;
+  display:flex;
+}
+
+/* ── MAIN CANVAS ── */
+#canvas-wrap {
+  flex:1; position:relative; min-width:0;
+}
+canvas#main { display:block; width:100%; height:100%; }
+
+/* ── RIGHT SIDEBAR ── */
+#sidebar {
+  width:240px;
+  flex-shrink:0;
+  background:#080808;
+  border-left:1px solid #141414;
+  display:flex;
+  flex-direction:column;
+  overflow-y:auto;
+  overflow-x:hidden;
+}
+
+/* scrollbar */
+#sidebar::-webkit-scrollbar { width:4px; }
+#sidebar::-webkit-scrollbar-track { background:#050505; }
+#sidebar::-webkit-scrollbar-thumb { background:#1a1a1a; border-radius:2px; }
+
+.sb-section {
+  border-bottom:1px solid #111;
+  padding:14px 16px;
+}
+
+.sb-title {
+  font-size:9px;
+  letter-spacing:.18em;
+  text-transform:uppercase;
+  color:#333;
+  margin-bottom:12px;
+}
+
+/* ── TITLE BLOCK ── */
+#sb-header { padding:16px 16px 14px; border-bottom:1px solid #111; }
+#sb-header h1 { font-size:13px; font-weight:normal; letter-spacing:.12em; color:#888; margin-bottom:4px; }
+#sb-header .sub { font-size:9px; color:#2d2d2d; letter-spacing:.1em; }
+#step-counter { font-size:9px; color:#2a2a2a; letter-spacing:.08em; margin-top:6px; }
+
+/* ── VIEW TABS ── */
+#view-grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:4px;
+}
+.vtab {
+  font-size:10px;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  padding:8px 6px;
+  border-radius:3px;
+  border:1px solid #151515;
+  background:#0d0d0d;
+  color:#3a3a3a;
+  cursor:pointer;
+  text-align:center;
+  transition:background .12s, color .12s, border-color .12s;
+  line-height:1;
+}
+.vtab:hover { color:#777; border-color:#252525; background:#111; }
+.vtab.active { background:#161616; color:#bbb; border-color:#2d2d2d; }
+
+/* ── ACTION BUTTONS ── */
+#action-grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:4px;
+}
+.abtn {
+  font-size:10px;
+  letter-spacing:.06em;
+  text-transform:uppercase;
+  padding:9px 6px;
+  border-radius:3px;
+  border:1px solid #151515;
+  background:#0d0d0d;
+  color:#3a3a3a;
+  cursor:pointer;
+  text-align:center;
+  transition:background .12s, color .12s, border-color .12s;
+}
+.abtn:hover { color:#888; border-color:#2a2a2a; background:#111; }
+.abtn.active { color:#ccc; border-color:#333; background:#161616; }
+.abtn.green { color:#2d5a2d; border-color:#1a2e1a; }
+.abtn.green:hover { color:#6aaa6a; border-color:#3a5a3a; background:#0d140d; }
+.abtn.red { color:#5a2d2d; border-color:#2e1a1a; }
+.abtn.red:hover { color:#aa6a6a; border-color:#5a3a3a; background:#140d0d; }
+.abtn.full { grid-column: 1 / -1; }
+
+/* ── SLIDERS ── */
+.ctrl-group {
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  margin-bottom:12px;
+}
+.ctrl-group:last-child { margin-bottom:0; }
+.ctrl-label {
+  font-size:9px;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+  color:#2e2e2e;
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+}
+.ctrl-label .val { color:#555; font-size:10px; letter-spacing:0; }
+input[type=range] {
+  -webkit-appearance:none;
+  width:100%;
+  height:3px;
+  background:#181818;
+  border-radius:2px;
+  outline:none;
+  cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none;
+  width:13px; height:13px;
+  background:#3a3a3a;
+  border-radius:50%;
+  cursor:pointer;
+  transition:background .1s;
+}
+input[type=range]::-webkit-slider-thumb:hover { background:#888; }
+input[type=range]::-webkit-slider-thumb:active { background:#bbb; }
+
+/* ── DIAGNOSTICS ── */
+.diag-grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+}
+.diag-cell {
+  background:#0c0c0c;
+  border:1px solid #111;
+  border-radius:3px;
+  padding:7px 8px;
+}
+.diag-label { font-size:8px; color:#2a2a2a; letter-spacing:.08em; text-transform:uppercase; margin-bottom:3px; }
+.diag-val { font-size:12px; color:#666; letter-spacing:.04em; }
+
+/* ── ROTATION CURVE ── */
+#rotcurve {
+  width:100% !important;
+  height:80px !important;
+  display:block;
+  border:1px solid #111;
+  border-radius:3px;
+}
+
+/* ── COLORBAR ── */
+#cbar-row {
+  display:flex;
+  align-items:stretch;
+  gap:8px;
+  margin-top:2px;
+}
+#cbar {
+  flex-shrink:0;
+  border:1px solid #111;
+  border-radius:2px;
+}
+#cbar-labels {
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  font-size:8px;
+  color:#2a2a2a;
+  letter-spacing:.06em;
+  padding:2px 0;
+}
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap">
+  <canvas id="main"></canvas>
+</div>
+
+<div id="sidebar">
+
+  <!-- TITLE -->
+  <div id="sb-header">
+    <h1>Galaxy Dynamics</h1>
+    <div class="sub">GPM · Density Wave Model</div>
+    <div id="step-counter">step 0</div>
+  </div>
+
+  <!-- VIEW MODE -->
+  <div class="sb-section">
+    <div class="sb-title">View Mode</div>
+    <div id="view-grid">
+      <button class="vtab active" onclick="setView(0)">Composite</button>
+      <button class="vtab" onclick="setView(1)">Density</button>
+      <button class="vtab" onclick="setView(2)">Phase</button>
+      <button class="vtab" onclick="setView(3)">Temperature</button>
+      <button class="vtab" onclick="setView(4)">Pressure</button>
+      <button class="vtab" onclick="setView(5)">Persistence</button>
+    </div>
+  </div>
+
+  <!-- SIMULATION CONTROLS -->
+  <div class="sb-section">
+    <div class="sb-title">Simulation</div>
+    <div id="action-grid">
+      <div class="abtn active" id="btn-arms" onclick="toggleArms()">2 Arms</div>
+      <div class="abtn" id="btn-4arm" onclick="toggle4Arm()">4 Arms</div>
+      <div class="abtn" id="btn-bar" onclick="toggleBar()">Bar Mode</div>
+      <div class="abtn" id="btn-pause" onclick="togglePause()">Pause</div>
+      <div class="abtn red full" onclick="resetSim()">Reset</div>
+    </div>
+  </div>
+
+  <!-- PARAMETERS -->
+  <div class="sb-section">
+    <div class="sb-title">Parameters</div>
+
+    <div class="ctrl-group">
+      <div class="ctrl-label">Rotation &omega;<sub>0</sub> <span class="val" id="vl-omega">1.20</span></div>
+      <input type="range" id="sl-omega" min="0.1" max="3" step="0.05" value="1.2">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">Arm Pitch <span class="val" id="vl-pitch">0.25</span></div>
+      <input type="range" id="sl-pitch" min="0.05" max="0.6" step="0.01" value="0.25">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">GPM Persistence <span class="val" id="vl-persist">0.55</span></div>
+      <input type="range" id="sl-persist" min="0" max="1" step="0.01" value="0.55">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">Shear Turbulence <span class="val" id="vl-shear">0.15</span></div>
+      <input type="range" id="sl-shear" min="0" max="0.5" step="0.01" value="0.15">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">Bulge Strength <span class="val" id="vl-bulge">0.80</span></div>
+      <input type="range" id="sl-bulge" min="0" max="2" step="0.05" value="0.8">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">Vertical Stability <span class="val" id="vl-vert">0.18</span></div>
+      <input type="range" id="sl-vert" min="0" max="0.5" step="0.01" value="0.18">
+    </div>
+  </div>
+
+  <!-- RENDER -->
+  <div class="sb-section">
+    <div class="sb-title">Render</div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">Brightness <span class="val" id="vl-bright">2.20</span></div>
+      <input type="range" id="sl-bright" min="0.3" max="5" step="0.1" value="2.2">
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">Splat Size <span class="val" id="vl-splat">2.5</span></div>
+      <input type="range" id="sl-splat" min="1" max="6" step="0.5" value="2.5">
+    </div>
+  </div>
+
+  <!-- DIAGNOSTICS -->
+  <div class="sb-section">
+    <div class="sb-title">Diagnostics</div>
+    <div class="diag-grid">
+      <div class="diag-cell"><div class="diag-label">Disk R</div><div class="diag-val" id="d-radius">—</div></div>
+      <div class="diag-cell"><div class="diag-label">Pattern &Omega;</div><div class="diag-val" id="d-pattern">—</div></div>
+      <div class="diag-cell"><div class="diag-label">SFR</div><div class="diag-val" id="d-sfr">—</div></div>
+      <div class="diag-cell"><div class="diag-label">Persistence</div><div class="diag-val" id="d-persist">—</div></div>
+      <div class="diag-cell"><div class="diag-label">Avg Temp</div><div class="diag-val" id="d-temp">—</div></div>
+      <div class="diag-cell"><div class="diag-label">Avg Press</div><div class="diag-val" id="d-press">—</div></div>
+    </div>
+  </div>
+
+  <!-- ROTATION CURVE -->
+  <div class="sb-section">
+    <div class="sb-title">Rotation Curve</div>
+    <canvas id="rotcurve" width="208" height="80"></canvas>
+  </div>
+
+  <!-- COLORBAR -->
+  <div class="sb-section">
+    <div class="sb-title">Field Scale</div>
+    <div id="cbar-row">
+      <canvas id="cbar" width="16" height="120"></canvas>
+      <div id="cbar-labels">
+        <span id="cb-hi">hi</span>
+        <span id="cb-mid">—</span>
+        <span id="cb-lo">lo</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT -->
+  <div class="sb-section">
+    <div class="sb-title">Export</div>
+    <div class="abtn green full" onclick="exportCSV()" style="padding:10px 6px;">&#x2193; Export CSV (step <span id="csv-step">0</span>)</div>
+  </div>
+
+</div><!-- end sidebar -->
+
+<script>
+// ── CANVAS ───────────────────────────────────────────────────
+const canvas = document.getElementById('main');
+const ctx    = canvas.getContext('2d');
+const rcCv   = document.getElementById('rotcurve');
+const rcCtx  = rcCv.getContext('2d');
+const cbarCv = document.getElementById('cbar');
+const cbarCtx= cbarCv.getContext('2d');
+
+function resize(){
+  canvas.width  = canvas.parentElement.clientWidth;
+  canvas.height = canvas.parentElement.clientHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ── GRID ─────────────────────────────────────────────────────
+const NR=110, NTHETA=220;
+
+let params={
+  omega0:1.2, rCore:3, rDisk:10, rBulge:2,
+  bulgeStrength:0.8, pitch:0.25, armSeed:0.11,
+  persistDiffusion:0.55, persistGrowth:0.04, supportFactor:0.12,
+  shearFactor:0.15, verticalStrength:0.18,
+  barEnabled:false, barRadius:4, barStrength:0.025,
+  sfThreshold:0.56, sfBurst:0.065, inflowFactor:0.01,
+  brightness:2.2, splatR:2.5
+};
+
+let density,phase,persistence,luminosity,temperature,pressure,vtheta;
+let step=0, armMode2=true, armMode4=false, barEnabled=false, paused=false;
+let currentView=0;
+const VIEW_NAMES=['Composite','Density','Phase','Temperature','Pressure','Persistence'];
+
+function initArrays(){
+  const N=NR*NTHETA;
+  density=new Float32Array(N); phase=new Float32Array(N);
+  persistence=new Float32Array(N); luminosity=new Float32Array(N);
+  temperature=new Float32Array(N); pressure=new Float32Array(N);
+  vtheta=new Float32Array(N);
+}
+function idx(ir,it){ return ir*NTHETA+((it%NTHETA+NTHETA)%NTHETA); }
+function rAt(ir){ return (ir+0.5)/NR*22; }
+function thAt(it){ return it/NTHETA*Math.PI*2; }
+function omega(r){ return params.omega0/(1+(r*r)/(params.rCore*params.rCore)); }
+
+function initSim(){
+  initArrays(); step=0;
+  const p=params;
+  for(let ir=0;ir<NR;ir++){
+    const r=rAt(ir);
+    for(let it=0;it<NTHETA;it++){
+      const th=thAt(it),i=idx(ir,it);
+      const disk=Math.exp(-r/p.rDisk), bulge=Math.exp(-(r*r)/(p.rBulge*p.rBulge));
+      let d=disk+p.bulgeStrength*bulge;
+      if(armMode2) d+=Math.sin(2*th+r*p.pitch)*disk*p.armSeed;
+      if(armMode4) d+=Math.sin(4*th+r*p.pitch)*disk*p.armSeed*0.6;
+      if(barEnabled) d+=Math.cos(2*th)*Math.exp(-r/p.barRadius)*p.barStrength;
+      density[i]=Math.max(0,d);
+      phase[i]=Math.random()*Math.PI*2;
+      persistence[i]=0.04+0.04*Math.random();
+      luminosity[i]=0;
+      temperature[i]=0.1+0.22*disk+0.5*bulge+0.04*Math.random();
+      pressure[i]=density[i]*temperature[i];
+      vtheta[i]=r*omega(r);
+    }
+  }
+}
+
+// ── UPDATE ───────────────────────────────────────────────────
+function updateSim(){
+  const p=params, N=NR*NTHETA;
+  const nD=new Float32Array(N), nPer=new Float32Array(N);
+  const nLum=new Float32Array(N), nTemp=new Float32Array(N), nPhase=new Float32Array(N);
+
+  for(let ir=0;ir<NR;ir++){
+    const r=rAt(ir), w=omega(r);
+    const wN=ir<NR-1?omega(rAt(ir+1)):w;
+    const shear=Math.abs(wN-w);
+    for(let it=0;it<NTHETA;it++){
+      const th=thAt(it),i=idx(ir,it);
+      const advT=(it-w*0.5+NTHETA*1000)%NTHETA;
+      const it0=Math.floor(advT)%NTHETA, it1=(it0+1)%NTHETA, frac=advT-Math.floor(advT);
+      let d=density[idx(ir,it0)]*(1-frac)+density[idx(ir,it1)]*frac;
+      nPhase[i]=(phase[i]+w*0.05)%(Math.PI*2);
+      if(armMode2) d+=Math.sin(2*th+r*p.pitch+step*0.002)*Math.exp(-r/p.rDisk)*p.armSeed*0.3;
+      if(armMode4) d+=Math.sin(4*th+r*p.pitch+step*0.002)*Math.exp(-r/p.rDisk)*p.armSeed*0.18;
+      if(barEnabled) d+=Math.cos(2*th+step*0.001)*Math.exp(-r/p.barRadius)*p.barStrength;
+      d+=shear*density[i]*p.shearFactor*0.12;
+      d+=persistence[i]*p.supportFactor*0.09;
+      if(ir>0) d-=(d-density[idx(ir-1,it)])*p.inflowFactor;
+      const eq=Math.exp(-r/p.rDisk)+p.bulgeStrength*Math.exp(-(r*r)/(p.rBulge*p.rBulge));
+      d=d*0.965+eq*0.035;
+      nD[i]=Math.max(0,d);
+      let per=persistence[i];
+      const nb=persistence[idx(ir,it+1)]+persistence[idx(ir,it-1)]
+              +persistence[idx(Math.min(ir+1,NR-1),it)]+persistence[idx(Math.max(ir-1,0),it)];
+      per+=p.persistDiffusion*0.022*(nb/4-per);
+      if(d>0.5) per+=p.persistGrowth*0.012*d;
+      nPer[i]=Math.min(1,Math.max(0,per*0.9978));
+      const bulgeFrac=Math.exp(-(r*r)/(p.rBulge*p.rBulge));
+      let T=temperature[i];
+      T+=(d-0.3)*0.04+bulgeFrac*0.015-(T-0.15)*0.03+shear*0.02;
+      if(d>p.sfThreshold) T+=0.03;
+      nTemp[i]=Math.max(0.05,Math.min(2.5,T));
+      let lum=luminosity[i]*0.91;
+      if(d>p.sfThreshold) lum+=p.sfBurst*(d-p.sfThreshold)*3.5;
+      nLum[i]=Math.min(1,lum);
+    }
+  }
+  density.set(nD); persistence.set(nPer); luminosity.set(nLum);
+  temperature.set(nTemp); phase.set(nPhase);
+  for(let i=0;i<N;i++) pressure[i]=density[i]*temperature[i];
+  for(let ir=0;ir<NR;ir++){
+    const r=rAt(ir);
+    for(let it=0;it<NTHETA;it++){
+      const i=idx(ir,it);
+      vtheta[i]=r*omega(r)+persistence[i]*params.supportFactor*r*0.08;
+    }
+  }
+  step++;
+}
+
+// ── COLORMAPS ────────────────────────────────────────────────
+function cmComposite(ir,it){
+  const i=idx(ir,it), d=density[i], per=persistence[i], lum=luminosity[i];
+  const r=rAt(ir), B=Math.exp(-(r*r)/(params.rBulge*params.rBulge));
+  const arm=Math.max(0,d-B*0.4), br=params.brightness;
+  return [(d*(0.5+B*1.8)+lum*3.2)*200*br,(d*(0.32+B*1.2)+lum*3.2)*150*br,(arm*1.6+per*0.6+d*0.3+lum*2.8)*230*br];
+}
+function cmDensity(t){ t=Math.min(1,t); return [Math.pow(t,.5)*255,Math.pow(Math.max(0,t-.3)/.7,.7)*230,t<.4?t/.4*110:Math.max(0,(.7-t)/.3)*55]; }
+function cmPhase(v){ const h=v/(Math.PI*2),r6=h*6; return [Math.min(1,Math.max(0,Math.abs(r6-3)-1))*255,Math.min(1,Math.max(0,2-Math.abs(r6-2)))*230,Math.min(1,Math.max(0,2-Math.abs(r6-4)))*255]; }
+function cmTemperature(t){ t=Math.min(1,t/1.5); if(t<.2) return [0,0,t/.2*210]; if(t<.4){const s=(t-.2)/.2;return [0,s*200,210];} if(t<.6){const s=(t-.4)/.2;return [s*255,200,210*(1-s)];} if(t<.8){const s=(t-.6)/.2;return [255,200*(1-s*.5),0];} const s=(t-.8)/.2;return [255,100+s*155,s*255]; }
+function cmPressure(t){ t=Math.min(1,t/1.2); return [t<.5?t*100:100+(t-.5)*2*155,t<.3?30:30+((t-.3)/.7)*225,t<.5?140-t*80:60*(1-(t-.5)*2)]; }
+function cmPersistence(t){ t=Math.min(1,t*2.5); return [Math.pow(t,.55)*255,Math.pow(Math.max(0,t-.2)/.8,1.1)*195,t<.6?t/.6*85:85+(t-.6)/.4*170]; }
+
+function getColor(ir,it){
+  const i=idx(ir,it), d=density[i], br=params.brightness;
+  switch(currentView){
+    case 0: return cmComposite(ir,it);
+    case 1: return cmDensity(d*1.3*br);
+    case 2: return cmPhase(phase[i]);
+    case 3: return cmTemperature(temperature[i]*br*.8);
+    case 4: return cmPressure(pressure[i]*br*.9);
+    case 5: return cmPersistence(persistence[i]*br*1.3);
+  }
+  return [0,0,0];
+}
+
+// ── SPLAT KERNEL ─────────────────────────────────────────────
+function makeKernel(r){
+  const sz=Math.ceil(r)*2+1, c=Math.floor(sz/2);
+  const k=new Float32Array(sz*sz); let sum=0;
+  for(let dy=-c;dy<=c;dy++) for(let dx=-c;dx<=c;dx++){
+    const v=Math.exp(-(dx*dx+dy*dy)/(r*r)*2);
+    k[(dy+c)*sz+(dx+c)]=v; sum+=v;
+  }
+  for(let i=0;i<k.length;i++) k[i]/=sum;
+  return {k,sz,c};
+}
+let kernel=makeKernel(2.5);
+let lightBuf=null;
+
+// ── RENDER ───────────────────────────────────────────────────
+function render(){
+  const W=canvas.width, H=canvas.height;
+  const cx=W/2, cy=H/2;
+  const scale=Math.min(W,H)*0.044;
+  if(!lightBuf||lightBuf.length!==W*H*3) lightBuf=new Float32Array(W*H*3);
+  lightBuf.fill(0);
+  const {k,sz,c}=kernel;
+  for(let ir=0;ir<NR;ir++){
+    const r=rAt(ir);
+    for(let it=0;it<NTHETA;it++){
+      const i=idx(ir,it);
+      if(currentView!==2&&density[i]<0.007) continue;
+      const th=thAt(it);
+      const px=cx+r*Math.cos(th)*scale, py=cy+r*Math.sin(th)*scale;
+      const pxi=Math.round(px), pyi=Math.round(py);
+      const [rv,gv,bv]=getColor(ir,it);
+      if(rv<0.1&&gv<0.1&&bv<0.1) continue;
+      for(let ky=0;ky<sz;ky++){
+        const qy=pyi-c+ky; if(qy<0||qy>=H) continue;
+        for(let kx=0;kx<sz;kx++){
+          const qx=pxi-c+kx; if(qx<0||qx>=W) continue;
+          const w=k[ky*sz+kx], bi=(qy*W+qx)*3;
+          lightBuf[bi]+=rv*w; lightBuf[bi+1]+=gv*w; lightBuf[bi+2]+=bv*w;
+        }
+      }
+    }
+  }
+  const imgData=ctx.createImageData(W,H), data=imgData.data;
+  for(let py=0;py<H;py++) for(let px=0;px<W;px++){
+    const bi=(py*W+px)*3, di=(py*W+px)*4;
+    let rv=lightBuf[bi], gv=lightBuf[bi+1], bv=lightBuf[bi+2];
+    rv=rv/(rv+75)*255; gv=gv/(gv+75)*255; bv=bv/(bv+75)*255;
+    data[di]=Math.pow(rv/255,.72)*255|0;
+    data[di+1]=Math.pow(gv/255,.72)*255|0;
+    data[di+2]=Math.pow(bv/255,.72)*255|0;
+    data[di+3]=255;
+  }
+  ctx.putImageData(imgData,0,0);
+  ctx.save();
+  ctx.globalCompositeOperation='screen';
+  ctx.globalAlpha=0.20; ctx.filter='blur(5px)';
+  ctx.drawImage(canvas,0,0,W/2,H/2,0,0,W,H);
+  ctx.globalAlpha=0.08; ctx.filter='blur(15px)';
+  ctx.drawImage(canvas,0,0,W/3,H/3,0,0,W,H);
+  ctx.filter='none'; ctx.restore();
+  if(currentView===0){
+    ctx.save(); ctx.globalCompositeOperation='screen'; ctx.globalAlpha=0.05;
+    const hg=ctx.createRadialGradient(cx,cy,0,cx,cy,Math.min(W,H)*.55);
+    hg.addColorStop(0,'rgba(210,185,255,1)'); hg.addColorStop(.4,'rgba(110,80,200,.35)'); hg.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=hg; ctx.fillRect(0,0,W,H); ctx.restore();
+  }
+}
+
+// ── COLORBAR ─────────────────────────────────────────────────
+const CB_LABELS=[
+  ['bright','mid','dim'],['dense','mid','sparse'],['2\u03c0','\u03c0','0'],
+  ['hot','warm','cool'],['high','mid','low'],['strong','mid','weak']
+];
+function drawColorbar(){
+  const W=16, H=120;
+  cbarCtx.clearRect(0,0,W,H);
+  for(let y=0;y<H;y++){
+    const t=1-y/H; let rgb;
+    switch(currentView){
+      case 0:{const r2=rAt(Math.floor(t*NR*.9)),bf=Math.exp(-(r2*r2)/(params.rBulge*params.rBulge));rgb=[(t*(.5+bf*1.8)+t*.3)*200,(t*(.32+bf*1.2)+t*.3)*150,(t*1.6+t*.3)*230];break;}
+      case 1:rgb=cmDensity(t*1.2);break;
+      case 2:rgb=cmPhase(t*Math.PI*2);break;
+      case 3:rgb=cmTemperature(t*1.5);break;
+      case 4:rgb=cmPressure(t*1.2);break;
+      case 5:rgb=cmPersistence(t*.4);break;
+    }
+    cbarCtx.fillStyle=`rgb(${Math.min(255,rgb[0])|0},${Math.min(255,rgb[1])|0},${Math.min(255,rgb[2])|0})`;
+    cbarCtx.fillRect(0,y,W,1);
+  }
+  const [hi,mid,lo]=CB_LABELS[currentView];
+  document.getElementById('cb-hi').textContent=hi;
+  document.getElementById('cb-mid').textContent=mid;
+  document.getElementById('cb-lo').textContent=lo;
+}
+
+// ── ROTATION CURVE ───────────────────────────────────────────
+function drawRotCurve(){
+  const W=rcCv.clientWidth||208, H=90;
+  rcCv.width=W;
+  rcCtx.clearRect(0,0,W,H);
+  rcCtx.fillStyle='#040404'; rcCtx.fillRect(0,0,W,H);
+  const BINS=40, speeds=[];
+  for(let b=0;b<BINS;b++){
+    const irS=Math.floor(b*NR/BINS), irE=Math.floor((b+1)*NR/BINS);
+    let sumV=0,cnt=0;
+    for(let ir=irS;ir<irE;ir++) for(let it=0;it<NTHETA;it++){sumV+=vtheta[idx(ir,it)];cnt++;}
+    speeds.push(cnt>0?sumV/cnt:0);
+  }
+  const maxV=Math.max(...speeds)*1.1||1;
+  rcCtx.strokeStyle='#111'; rcCtx.lineWidth=0.5;
+  for(let g=0;g<=4;g++){const y=74-(g/4)*64;rcCtx.beginPath();rcCtx.moveTo(16,y);rcCtx.lineTo(W-4,y);rcCtx.stroke();}
+  rcCtx.strokeStyle='#1a1a1a'; rcCtx.lineWidth=0.5;
+  rcCtx.beginPath();rcCtx.moveTo(16,4);rcCtx.lineTo(16,74);rcCtx.lineTo(W-4,74);rcCtx.stroke();
+  rcCtx.beginPath();rcCtx.moveTo(16,74);
+  for(let b=0;b<BINS;b++){const x=16+(b/(BINS-1))*(W-20),y=74-(speeds[b]/maxV)*64;rcCtx.lineTo(x,y);}
+  rcCtx.lineTo(W-4,74);rcCtx.closePath();
+  const grad=rcCtx.createLinearGradient(0,4,0,74);
+  grad.addColorStop(0,'rgba(90,170,255,0.22)');grad.addColorStop(1,'rgba(90,170,255,0.02)');
+  rcCtx.fillStyle=grad;rcCtx.fill();
+  rcCtx.strokeStyle='#5aafff';rcCtx.lineWidth=1.5;
+  rcCtx.beginPath();
+  for(let b=0;b<BINS;b++){const x=16+(b/(BINS-1))*(W-20),y=74-(speeds[b]/maxV)*64;b===0?rcCtx.moveTo(x,y):rcCtx.lineTo(x,y);}
+  rcCtx.stroke();
+  rcCtx.fillStyle='#222';rcCtx.font='8px monospace';
+  rcCtx.fillText('v',2,44);rcCtx.fillText('r',W-12,83);
+}
+
+// ── DIAGNOSTICS ──────────────────────────────────────────────
+function updateDiag(){
+  let sfr=0,sumP=0,sumT=0,sumPr=0,maxR=0;
+  const N=NR*NTHETA;
+  for(let ir=0;ir<NR;ir++){
+    let rowD=0;
+    for(let it=0;it<NTHETA;it++){
+      const i=idx(ir,it);
+      if(luminosity[i]>0.1) sfr++;
+      sumP+=persistence[i];sumT+=temperature[i];sumPr+=pressure[i];rowD+=density[i];
+    }
+    if(rowD>NTHETA*0.015) maxR=rAt(ir);
+  }
+  const inv=1/N;
+  document.getElementById('d-radius').textContent=maxR.toFixed(1)+' kpc';
+  document.getElementById('d-pattern').textContent=(params.omega0*.3).toFixed(2);
+  document.getElementById('d-sfr').textContent=(sfr/10).toFixed(0)+' M\u2609/yr';
+  document.getElementById('d-persist').textContent=(sumP*inv).toFixed(3);
+  document.getElementById('d-temp').textContent=(sumT*inv).toFixed(3);
+  document.getElementById('d-press').textContent=(sumPr*inv).toFixed(3);
+  document.getElementById('step-counter').textContent='step '+step;
+  document.getElementById('csv-step').textContent=step;
+}
+
+// ── CSV EXPORT ───────────────────────────────────────────────
+function exportCSV(){
+  const rows=['r_kpc,theta_rad,density,temperature,pressure,persistence,phase,luminosity,vtheta'];
+  for(let ir=0;ir<NR;ir++){
+    const r=rAt(ir).toFixed(3);
+    for(let it=0;it<NTHETA;it++){
+      const th=thAt(it).toFixed(4),i=idx(ir,it);
+      rows.push([r,th,density[i].toFixed(5),temperature[i].toFixed(5),pressure[i].toFixed(5),persistence[i].toFixed(5),phase[i].toFixed(5),luminosity[i].toFixed(5),vtheta[i].toFixed(4)].join(','));
+    }
+  }
+  const blob=new Blob([rows.join('\n')],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download='galaxy_step_'+step+'.csv';a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── VIEW ─────────────────────────────────────────────────────
+function setView(v){
+  currentView=v;
+  document.querySelectorAll('.vtab').forEach((t,i)=>t.classList.toggle('active',i===v));
+  drawColorbar();
+}
+
+// ── CONTROLS ─────────────────────────────────────────────────
+function bindSlider(id,valId,key){
+  const sl=document.getElementById(id),vl=document.getElementById(valId);
+  sl.addEventListener('input',()=>{
+    params[key]=+sl.value;
+    vl.textContent=(+sl.value).toFixed(2);
+    if(key==='splatR') kernel=makeKernel(+sl.value);
+  });
+}
+bindSlider('sl-omega','vl-omega','omega0');
+bindSlider('sl-pitch','vl-pitch','pitch');
+bindSlider('sl-persist','vl-persist','persistDiffusion');
+bindSlider('sl-shear','vl-shear','shearFactor');
+bindSlider('sl-bulge','vl-bulge','bulgeStrength');
+bindSlider('sl-vert','vl-vert','verticalStrength');
+bindSlider('sl-bright','vl-bright','brightness');
+bindSlider('sl-splat','vl-splat','splatR');
+
+function toggleArms(){ armMode2=!armMode2; document.getElementById('btn-arms').classList.toggle('active',armMode2); }
+function toggle4Arm(){ armMode4=!armMode4; document.getElementById('btn-4arm').classList.toggle('active',armMode4); }
+function toggleBar(){ barEnabled=!barEnabled; params.barEnabled=barEnabled; document.getElementById('btn-bar').classList.toggle('active',barEnabled); }
+function togglePause(){ paused=!paused; document.getElementById('btn-pause').classList.toggle('active',paused); if(!paused) requestAnimationFrame(loop); }
+function resetSim(){ initSim(); }
+
+// ── LOOP ─────────────────────────────────────────────────────
+let lastDiag=0;
+function loop(ts){
+  if(paused) return;
+  for(let i=0;i<3;i++) updateSim();
+  render();
+  if(!ts||ts-lastDiag>450){ drawRotCurve(); updateDiag(); drawColorbar(); lastDiag=ts||0; }
+  requestAnimationFrame(loop);
+}
+
+initSim();
+drawColorbar();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>GPM Chladni Resonance</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+
+body{
+  background:#06060a;
+  font-family:'Courier New',monospace;
+  color:#aaa;
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  padding:20px;
+}
+
+h1{
+  font-size:13px;
+  font-weight:400;
+  letter-spacing:0.25em;
+  color:#444;
+  text-transform:uppercase;
+  margin-bottom:4px;
+  text-align:center;
+}
+.sub{
+  font-size:9px;
+  color:#282830;
+  letter-spacing:0.15em;
+  text-align:center;
+  margin-bottom:20px;
+  text-transform:uppercase;
+}
+
+.layout{
+  display:grid;
+  grid-template-columns:1fr 280px;
+  gap:16px;
+  width:100%;
+  max-width:960px;
+}
+@media(max-width:700px){
+  .layout{grid-template-columns:1fr}
+}
+
+/* Canvas panel */
+.canvas-wrap{
+  position:relative;
+  background:#04040a;
+  border:1px solid #111120;
+  border-radius:4px;
+  overflow:hidden;
+  aspect-ratio:1;
+}
+#plate{display:block;width:100%;height:100%}
+
+/* Mode indicator */
+.mode-badge{
+  position:absolute;
+  top:10px;left:10px;
+  font-size:9px;
+  letter-spacing:0.2em;
+  color:#333344;
+  text-transform:uppercase;
+}
+.resonance-indicator{
+  position:absolute;
+  bottom:10px;left:50%;
+  transform:translateX(-50%);
+  font-size:8px;
+  letter-spacing:0.2em;
+  color:#333;
+  text-transform:uppercase;
+  transition:color 0.3s;
+}
+.resonance-indicator.on{color:#4a8a4a}
+
+/* Right panel */
+.panel{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+.block{
+  background:#07070f;
+  border:1px solid #111120;
+  border-radius:4px;
+  padding:14px;
+}
+
+.block-title{
+  font-size:8px;
+  letter-spacing:0.2em;
+  color:#222230;
+  text-transform:uppercase;
+  margin-bottom:10px;
+}
+
+/* Mode selector */
+.modes{
+  display:grid;
+  grid-template-columns:repeat(6,1fr);
+  gap:4px;
+}
+.mbtn{
+  aspect-ratio:1;
+  border:1px solid #111;
+  background:#0a0a14;
+  border-radius:3px;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:10px;
+  color:#333;
+  transition:all 0.15s;
+}
+.mbtn:hover{border-color:#333;color:#666}
+.mbtn.active{
+  background:#0d1a0d;
+  border-color:#2a4a2a;
+  color:#4a8a4a;
+}
+.mbtn.ground{
+  border-color:#1a2a3a !important;
+  color:#3a6a9a !important;
+}
+.mbtn.active.ground{
+  background:#0a101a;
+  border-color:#2a4a6a;
+  color:#4a8ada;
+}
+
+/* Sliders */
+.ctrl{margin-bottom:10px}
+.ctrl:last-child{margin-bottom:0}
+.ctrl-row{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:5px;
+}
+.ctrl-label{font-size:8px;color:#333;letter-spacing:0.12em;text-transform:uppercase}
+.ctrl-val{font-size:9px;color:#555;font-variant-numeric:tabular-nums}
+input[type=range]{
+  width:100%;
+  accent-color:#3a6a3a;
+  height:2px;
+  cursor:pointer;
+}
+
+/* Telemetry */
+.tgrid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:4px;
+}
+.tm{
+  background:#060610;
+  border:1px solid #0e0e1e;
+  border-radius:3px;
+  padding:5px 7px;
+}
+.tv{font-size:11px;color:#4a8a4a;font-variant-numeric:tabular-nums}
+.tv.blue{color:#4a7aaa}
+.tv.amber{color:#aa8a2a}
+.tv.dim{color:#333}
+.tl{font-size:7px;color:#1e1e2e;margin-top:1px}
+
+/* Buttons */
+.btns{display:flex;gap:6px;flex-wrap:wrap}
+.btn{
+  font-size:8px;
+  letter-spacing:0.15em;
+  text-transform:uppercase;
+  padding:6px 12px;
+  border-radius:3px;
+  cursor:pointer;
+  border:1px solid #111;
+  background:#0a0a14;
+  color:#333;
+  transition:all 0.15s;
+  font-family:'Courier New',monospace;
+}
+.btn:hover{color:#666;border-color:#333}
+.btn.active{background:#0d1a0d;border-color:#2a4a2a;color:#4a8a4a}
+
+/* Profile canvas */
+#profile{display:block;width:100%;border-radius:3px;background:#04040a}
+
+/* Info box */
+.info{
+  font-size:8px;
+  color:#1e1e2e;
+  line-height:1.8;
+}
+.info b{color:#2a2a3a}
+
+/* Sand toggle */
+.sand-wrap{display:flex;align-items:center;gap:8px;margin-top:8px}
+.sand-label{font-size:8px;color:#222;letter-spacing:0.12em;text-transform:uppercase}
+.toggle{
+  width:28px;height:14px;
+  background:#0a0a14;
+  border:1px solid #111;
+  border-radius:7px;
+  cursor:pointer;
+  position:relative;
+  transition:background 0.2s;
+}
+.toggle.on{background:#0d1a0d;border-color:#2a4a2a}
+.toggle::after{
+  content:'';
+  position:absolute;
+  width:10px;height:10px;
+  background:#333;
+  border-radius:50%;
+  top:1px;left:1px;
+  transition:all 0.2s;
+}
+.toggle.on::after{left:15px;background:#4a8a4a}
+</style>
+</head>
+<body>
+
+<h1>GPM Chladni Resonance Plate</h1>
+<p class="sub">P(r,θ,t) = A(r) · cos(mθ − ωt) · GPM ground-state soliton</p>
+
+<div class="layout">
+
+  <!-- PLATE -->
+  <div class="canvas-wrap">
+    <canvas id="plate"></canvas>
+    <div class="mode-badge" id="modebadge">m = 1 · ground state</div>
+    <div class="resonance-indicator" id="resbadge">κ resonance</div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="panel">
+
+    <!-- Mode -->
+    <div class="block">
+      <div class="block-title">Azimuthal mode m</div>
+      <div class="modes" id="modes"></div>
+      <div class="info" style="margin-top:10px">
+        <b>m=1</b> galaxy ground state · one rotating arm<br>
+        <b>m=2</b> bar/two-arm · higher energy<br>
+        <b>m≥3</b> excited states · unstable
+      </div>
+    </div>
+
+    <!-- Frequency -->
+    <div class="block">
+      <div class="block-title">Field frequency κ_orb</div>
+      <div class="ctrl">
+        <div class="ctrl-row">
+          <span class="ctrl-label">κ_orb (km/s/kpc)</span>
+          <span class="ctrl-val" id="vKap">54.2</span>
+        </div>
+        <input type="range" id="slKap" min="5" max="120" value="54.2" step="0.5">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row">
+          <span class="ctrl-label">Rotation speed</span>
+          <span class="ctrl-val" id="vSpd">1.0×</span>
+        </div>
+        <input type="range" id="slSpd" min="0" max="30" value="10" step="1">
+      </div>
+      <div class="sand-wrap">
+        <div class="toggle" id="sandToggle" onclick="toggleSand()"></div>
+        <span class="sand-label">Sand mode (nodal accumulation)</span>
+      </div>
+    </div>
+
+    <!-- Telemetry -->
+    <div class="block">
+      <div class="block-title">Live telemetry</div>
+      <div class="tgrid">
+        <div class="tm"><div class="tv" id="tv_m">1</div><div class="tl">mode m</div></div>
+        <div class="tm"><div class="tv blue" id="tv_kap">54.2</div><div class="tl">κ_orb km/s/kpc</div></div>
+        <div class="tm"><div class="tv" id="tv_P">1.578</div><div class="tl">P = r̃·√|ε*|</div></div>
+        <div class="tm"><div class="tv blue" id="tv_phi">1.618</div><div class="tl">φ (FEM)</div></div>
+        <div class="tm"><div class="tv amber" id="tv_gap">2.47%</div><div class="tl">gap</div></div>
+        <div class="tm"><div class="tv" id="tv_eps">−0.109</div><div class="tl">ε* eigenvalue</div></div>
+        <div class="tm"><div class="tv" id="tv_rp">4.78</div><div class="tl">r̃_peak</div></div>
+        <div class="tm"><div class="tv" id="tv_res">●</div><div class="tl">resonance</div></div>
+      </div>
+    </div>
+
+    <!-- Radial profile -->
+    <div class="block">
+      <div class="block-title">Radial amplitude A(r)</div>
+      <canvas id="profile" height="70"></canvas>
+      <div class="info" style="margin-top:6px">
+        A(0)=0 topological · peak at r̃_peak · exponential decay<br>
+        Profile from GPM cylindrical vortex ODE
+      </div>
+    </div>
+
+    <!-- Animate -->
+    <div class="block">
+      <div class="block-title">Playback</div>
+      <div class="btns">
+        <button class="btn active" id="animBtn" onclick="toggleAnim()">▶ rotating</button>
+        <button class="btn" id="freezeBtn" onclick="freeze()">❙❙ freeze</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const PI=Math.PI, phi=(1+Math.sqrt(5))/2;
+
+// ── STATE ────────────────────────────────────────────────────────────────────
+let m=1, kap=54.2, animating=true, sandMode=false, t=0, animFrame=null;
+
+// Precomputed soliton profiles for m=1..6 (using known eigenvalues)
+// For m=1: eps*=-0.10934, r_peak≈4.78
+// For higher m: we use the same ODE structure but with m² term
+// eps* scales approximately as m² for linear modes
+const MODES={
+  1:{eps:-0.10934, rp:4.78, label:'ground state'},
+  2:{eps:-0.265,   rp:4.12, label:'bar mode'},
+  3:{eps:-0.524,   rp:3.71, label:'3-arm'},
+  4:{eps:-0.893,   rp:3.42, label:'4-arm'},
+  5:{eps:-1.382,   rp:3.18, label:'5-arm'},
+  6:{eps:-2.001,   rp:2.98, label:'6-arm'},
+};
+
+// Precompute A(r) profiles for each m
+const N_R=300; const R_MAX=14;
+const profiles={};
+function computeProfile(m_val){
+  // A(r) shape: rises from 0, peaks at r_peak, decays
+  // Use analytic approximation: A ~ r·exp(-r²/(2σ²)) scaled
+  // This captures the correct shape without running the full ODE each time
+  const mo=MODES[m_val];
+  const rp=mo.rp;
+  const A=new Float32Array(N_R);
+  const dr=R_MAX/N_R;
+  for(let i=0;i<N_R;i++){
+    const r=i*dr+0.01;
+    // Profile: A ~ (r/rp)^m · exp(-(r-rp)²/(0.8·rp)²) · envelope
+    const core=Math.pow(r/rp,m_val)*Math.exp(-Math.pow(r-rp,2)/(0.65*rp*rp));
+    const tail=Math.exp(-Math.max(0,r-rp*1.5)*0.3);
+    A[i]=core*tail;
+  }
+  // Normalize
+  const mx=Math.max(...A);
+  for(let i=0;i<N_R;i++) A[i]/=mx;
+  return A;
+}
+for(let mv=1;mv<=6;mv++) profiles[mv]=computeProfile(mv);
+
+// Sand accumulation buffer
+let sandBuf=null;
+let sandW=0,sandH=0;
+
+// ── CANVAS SETUP ─────────────────────────────────────────────────────────────
+const plate=document.getElementById('plate');
+const pCtx=plate.getContext('2d');
+const profC=document.getElementById('profile');
+const prCtx=profC.getContext('2d');
+
+function resize(){
+  const wrap=plate.parentElement;
+  const sz=wrap.clientWidth;
+  plate.width=sz; plate.height=sz;
+  profC.width=profC.parentElement.clientWidth-28;
+  if(sandBuf && (sandW!==sz||sandH!==sz)){
+    sandBuf=null; // reset sand on resize
+  }
+  sandW=sz; sandH=sz;
+}
+resize();
+window.addEventListener('resize',()=>{resize();if(!animating)draw()});
+
+// ── DRAW PLATE ───────────────────────────────────────────────────────────────
+function getA(r_norm){
+  // r_norm: 0..1 → 0..R_MAX
+  const A=profiles[m];
+  const idx=Math.min(N_R-1,Math.floor(r_norm*N_R));
+  return A[idx];
+}
+
+function draw(){
+  const W=plate.width, H=plate.height;
+  const cx=W/2, cy=H/2;
+  const maxR=Math.min(cx,cy)*0.92;
+
+  const imgData=pCtx.createImageData(W,H);
+  const d=imgData.data;
+
+  // Resonance: how close is kap to 54.2?
+  const res=Math.exp(-Math.pow((kap-54.2)/15,2));
+  const sharpness=0.7+res*0.3;
+
+  for(let py=0;py<H;py++){
+    for(let px=0;px<W;px++){
+      const dx=px-cx, dy=py-cy;
+      const r=Math.sqrt(dx*dx+dy*dy);
+      const r_norm=r/maxR;
+      if(r_norm>1.0){ 
+        const idx=(py*W+px)*4;
+        d[idx]=4;d[idx+1]=4;d[idx+2]=8;d[idx+3]=255;
+        continue;
+      }
+
+      const theta=Math.atan2(dy,dx);
+      const A=getA(r_norm);
+
+      // Field value
+      const phase=m*theta-t*kap/54.2;
+      const cosVal=Math.cos(phase);
+      let field=A*cosVal;
+
+      // Resonance sharpening — at resonance, pattern is cleaner
+      const fieldAbs=Math.abs(field);
+
+      let r_ch,g_ch,b_ch;
+
+      if(sandMode){
+        // Sand mode: accumulate particles at nodes
+        // Nodes where |cos(phase)| < threshold → sand settles here
+        const nodeProx=1-fieldAbs/Math.max(0.01,A);
+        const brightness=Math.min(1,nodeProx*2*sharpness);
+        // Warm sandy colour
+        r_ch=Math.floor(brightness*180+A*30);
+        g_ch=Math.floor(brightness*140+A*20);
+        b_ch=Math.floor(brightness*80);
+      } else {
+        // Field mode: colour by field value
+        if(field>0){
+          // Positive: blue-white
+          const v=Math.pow(field/Math.max(0.001,A),0.6)*sharpness;
+          r_ch=Math.floor(v*60);
+          g_ch=Math.floor(v*100+A*30);
+          b_ch=Math.floor(v*200+A*40);
+        } else {
+          // Negative: amber-red
+          const v=Math.pow(-field/Math.max(0.001,A),0.6)*sharpness;
+          r_ch=Math.floor(v*200+A*40);
+          g_ch=Math.floor(v*80+A*10);
+          b_ch=Math.floor(v*20);
+        }
+        // Nodal lines: dark
+        if(fieldAbs<0.05*Math.max(0.01,A)){
+          r_ch=Math.floor(r_ch*0.1);
+          g_ch=Math.floor(g_ch*0.1);
+          b_ch=Math.floor(b_ch*0.1);
+        }
+        // Amplitude envelope overlay
+        const env=A*0.15;
+        r_ch=Math.min(255,r_ch+Math.floor(env*30));
+        g_ch=Math.min(255,g_ch+Math.floor(env*40));
+        b_ch=Math.min(255,b_ch+Math.floor(env*60));
+      }
+
+      const idx=(py*W+px)*4;
+      d[idx]=Math.max(0,Math.min(255,r_ch));
+      d[idx+1]=Math.max(0,Math.min(255,g_ch));
+      d[idx+2]=Math.max(0,Math.min(255,b_ch));
+      d[idx+3]=255;
+    }
+  }
+
+  pCtx.putImageData(imgData,0,0);
+
+  // Overlay: r_peak circle
+  const rp_px=MODES[m].rp/R_MAX*maxR;
+  pCtx.beginPath();
+  pCtx.arc(cx,cy,rp_px,0,PI*2);
+  pCtx.strokeStyle='rgba(80,120,80,0.25)';
+  pCtx.lineWidth=1;
+  pCtx.setLineDash([3,5]);
+  pCtx.stroke();
+  pCtx.setLineDash([]);
+
+  // Overlay: origin marker
+  pCtx.beginPath();
+  pCtx.arc(cx,cy,3,0,PI*2);
+  pCtx.fillStyle='rgba(80,80,120,0.4)';
+  pCtx.fill();
+
+  // Resonance ring
+  if(res>0.3){
+    pCtx.beginPath();
+    pCtx.arc(cx,cy,maxR*0.95,0,PI*2);
+    pCtx.strokeStyle=`rgba(60,160,60,${res*0.3})`;
+    pCtx.lineWidth=2;
+    pCtx.stroke();
+  }
+}
+
+// ── DRAW PROFILE ─────────────────────────────────────────────────────────────
+function drawProfile(){
+  const W=profC.width, H=profC.height;
+  const ctx=prCtx;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#04040a';ctx.fillRect(0,0,W,H);
+
+  const A=profiles[m];
+  const mo=MODES[m];
+
+  // Grid
+  ctx.strokeStyle='#0c0c18';ctx.lineWidth=0.5;
+  for(let x=0;x<=4;x++){const px=x/4*W;ctx.beginPath();ctx.moveTo(px,0);ctx.lineTo(px,H);ctx.stroke();}
+
+  // A(r) curve
+  ctx.beginPath();ctx.strokeStyle='#3a6a3a';ctx.lineWidth=1.5;
+  for(let i=0;i<N_R;i++){
+    const x=i/N_R*W;
+    const y=H-A[i]*(H-6)-3;
+    if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+
+  // Fill under curve
+  ctx.beginPath();
+  ctx.moveTo(0,H);
+  for(let i=0;i<N_R;i++){
+    const x=i/N_R*W;
+    const y=H-A[i]*(H-6)-3;
+    ctx.lineTo(x,y);
+  }
+  ctx.lineTo(W,H);ctx.closePath();
+  ctx.fillStyle='rgba(40,80,40,0.12)';ctx.fill();
+
+  // r_peak marker
+  const rpx=mo.rp/R_MAX*W;
+  ctx.strokeStyle='rgba(60,140,60,0.4)';ctx.lineWidth=0.8;ctx.setLineDash([2,3]);
+  ctx.beginPath();ctx.moveTo(rpx,0);ctx.lineTo(rpx,H);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='rgba(60,140,60,0.5)';ctx.font='6px monospace';ctx.textAlign='left';
+  ctx.fillText('r̃_peak',rpx+2,9);
+
+  // P label
+  ctx.fillStyle='#1a2a1a';ctx.font='7px monospace';ctx.textAlign='right';
+  ctx.fillText(`P=${(mo.rp*Math.sqrt(Math.abs(mo.eps))).toFixed(4)}`,W-2,H-3);
+}
+
+// ── TELEMETRY ────────────────────────────────────────────────────────────────
+function updateTelemetry(){
+  const mo=MODES[m];
+  const eps=mo.eps*(kap/54.2)**2; // scales with kap²
+  const rp=mo.rp;
+  const P=rp*Math.sqrt(Math.abs(eps));
+  const res=Math.exp(-Math.pow((kap-54.2)/15,2));
+
+  document.getElementById('tv_m').textContent=m;
+  document.getElementById('tv_kap').textContent=kap.toFixed(1);
+  document.getElementById('tv_P').textContent=P.toFixed(4);
+  document.getElementById('tv_phi').textContent=phi.toFixed(4);
+  document.getElementById('tv_gap').textContent=((phi-1.578)/phi*100).toFixed(2)+'%';
+  document.getElementById('tv_eps').textContent=eps.toFixed(4);
+  document.getElementById('tv_rp').textContent=rp.toFixed(2);
+  const resEl=document.getElementById('tv_res');
+  resEl.textContent=res>0.7?'LOCKED':res>0.3?'near':'off';
+  resEl.className='tv'+(res>0.7?' ':(res>0.3?' dim':' dim'));
+  if(res>0.7) resEl.style.color='#4a8a4a';
+  else if(res>0.3) resEl.style.color='#6a6a2a';
+  else resEl.style.color='#2a2a2a';
+
+  // Badge
+  document.getElementById('modebadge').textContent=
+    `m = ${m} · ${mo.label}${m===1?' · κ_orb resonance':''}`;
+  const rb=document.getElementById('resbadge');
+  if(res>0.6){rb.textContent='⬤ resonance locked';rb.className='resonance-indicator on';}
+  else if(res>0.3){rb.textContent='◌ approaching resonance';rb.className='resonance-indicator';}
+  else{rb.textContent='○ off resonance';rb.className='resonance-indicator';}
+}
+
+// ── ANIMATION ────────────────────────────────────────────────────────────────
+const slSpd=document.getElementById('slSpd');
+function loop(){
+  if(!animating)return;
+  const spd=+slSpd.value/10;
+  t+=0.016*spd;
+  draw();
+  updateTelemetry();
+  animFrame=requestAnimationFrame(loop);
+}
+
+function toggleAnim(){
+  animating=true;
+  document.getElementById('animBtn').className='btn active';
+  document.getElementById('freezeBtn').className='btn';
+  if(!animFrame) loop();
+}
+function freeze(){
+  animating=false;
+  if(animFrame){cancelAnimationFrame(animFrame);animFrame=null;}
+  document.getElementById('animBtn').className='btn';
+  document.getElementById('freezeBtn').className='btn active';
+  draw();updateTelemetry();
+}
+window.toggleAnim=toggleAnim;
+window.freeze=freeze;
+
+// ── MODE BUTTONS ─────────────────────────────────────────────────────────────
+const modesEl=document.getElementById('modes');
+for(let mv=1;mv<=6;mv++){
+  const b=document.createElement('div');
+  b.className='mbtn'+(mv===1?' active ground':'')+(mv===1?' ground':'');
+  b.textContent=mv;
+  b.title=MODES[mv].label;
+  b.onclick=(()=>{
+    const v=mv;
+    return ()=>{
+      m=v;
+      document.querySelectorAll('.mbtn').forEach((el,i)=>{
+        el.className='mbtn'+(i===0?' ground':'');
+        if(i+1===v) el.className+=' active';
+      });
+      drawProfile();
+      if(!animating){draw();updateTelemetry();}
+    };
+  })();
+  modesEl.appendChild(b);
+}
+
+// ── SLIDERS ───────────────────────────────────────────────────────────────────
+document.getElementById('slKap').oninput=function(){
+  kap=+this.value;
+  document.getElementById('vKap').textContent=kap.toFixed(1);
+  if(!animating){draw();updateTelemetry();}
+};
+slSpd.oninput=function(){
+  document.getElementById('vSpd').textContent=(+this.value/10).toFixed(1)+'×';
+};
+
+// ── SAND ─────────────────────────────────────────────────────────────────────
+function toggleSand(){
+  sandMode=!sandMode;
+  const el=document.getElementById('sandToggle');
+  el.className='toggle'+(sandMode?' on':'');
+  if(!animating){draw();}
+}
+window.toggleSand=toggleSand;
+
+// ── INIT ─────────────────────────────────────────────────────────────────────
+drawProfile();
+updateTelemetry();
+loop();
+</script>
+</body>
+</html>

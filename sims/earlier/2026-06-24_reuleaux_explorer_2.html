@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reuleaux Triangle — Full Interactive Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; background: #0a0a0f; color: #e8e6de; font-family: 'Georgia', serif; overflow: hidden; }
+
+  #canvas-container { position: absolute; inset: 0; }
+
+  #ui-panel {
+    position: absolute; top: 0; left: 0; width: 280px; height: 100%;
+    background: rgba(10,10,20,0.88); border-right: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column; overflow-y: auto; z-index: 10;
+    backdrop-filter: blur(8px);
+  }
+
+  #ui-panel h1 {
+    font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: #7a9cc4; padding: 20px 18px 6px; border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-family: 'Georgia', serif; font-weight: normal;
+  }
+  #ui-panel h2 {
+    font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase;
+    color: rgba(255,255,255,0.35); padding: 14px 18px 6px; font-weight: normal;
+  }
+
+  .section { padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+
+  .control-row {
+    display: flex; align-items: center; padding: 5px 18px; gap: 8px;
+  }
+  .control-row label {
+    font-size: 11px; color: rgba(255,255,255,0.55); min-width: 110px; letter-spacing: 0.03em;
+  }
+  .control-row input[type=range] {
+    flex: 1; -webkit-appearance: none; height: 3px;
+    background: rgba(255,255,255,0.12); border-radius: 2px; outline: none;
+  }
+  .control-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+    background: #7a9cc4; cursor: pointer; border: none;
+  }
+  .control-row .val {
+    font-size: 10px; color: #7a9cc4; min-width: 34px; text-align: right; font-family: monospace;
+  }
+
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 18px;
+  }
+  .toggle-row label { font-size: 11px; color: rgba(255,255,255,0.55); letter-spacing: 0.03em; }
+  .toggle { position: relative; width: 34px; height: 18px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute; inset: 0; background: rgba(255,255,255,0.12);
+    border-radius: 9px; cursor: pointer; transition: background 0.2s;
+  }
+  .toggle input:checked + .toggle-track { background: #7a9cc4; }
+  .toggle-track::after {
+    content: ''; position: absolute; top: 2px; left: 2px;
+    width: 14px; height: 14px; border-radius: 50%; background: #fff;
+    transition: transform 0.2s;
+  }
+  .toggle input:checked + .toggle-track::after { transform: translateX(16px); }
+
+  #btn-bar {
+    padding: 14px 18px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .btn {
+    width: 100%; padding: 9px 0; border-radius: 5px; border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.04); color: rgba(255,255,255,0.75);
+    font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: rgba(122,156,196,0.18); border-color: #7a9cc4; color: #fff; }
+  .btn.active { background: rgba(122,156,196,0.28); border-color: #7a9cc4; color: #7a9cc4; }
+
+  #info-bar {
+    position: absolute; bottom: 0; left: 280px; right: 0;
+    padding: 10px 20px; background: rgba(10,10,20,0.75);
+    border-top: 1px solid rgba(255,255,255,0.06);
+    display: flex; gap: 32px; z-index: 10; backdrop-filter: blur(6px);
+  }
+  .info-item { display: flex; flex-direction: column; gap: 2px; }
+  .info-item .lbl { font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.3); }
+  .info-item .val { font-size: 12px; color: #7a9cc4; font-family: monospace; }
+
+  #crux-badge {
+    position: absolute; top: 14px; right: 18px; z-index: 10;
+    background: rgba(10,10,20,0.85); border: 1px solid rgba(122,156,196,0.3);
+    border-radius: 6px; padding: 10px 14px; max-width: 220px;
+    backdrop-filter: blur(8px); font-size: 11px; line-height: 1.6;
+    color: rgba(255,255,255,0.55); display: none;
+  }
+  #crux-badge.visible { display: block; }
+  #crux-badge strong { color: #7a9cc4; display: block; margin-bottom: 4px; font-size: 11px; letter-spacing: 0.06em; }
+
+  #camera-hint {
+    position: absolute; bottom: 60px; right: 18px; z-index: 10;
+    font-size: 10px; color: rgba(255,255,255,0.22); letter-spacing: 0.05em; text-align: right;
+    pointer-events: none;
+  }
+
+  #fork-overlay {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 340px; height: 340px; pointer-events: none; z-index: 5; display: none;
+  }
+  #fork-overlay.visible { display: block; }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div id="ui-panel">
+  <h1>Reuleaux Explorer</h1>
+
+  <div class="section">
+    <h2>Shape</h2>
+    <div class="control-row">
+      <label>Side length s</label>
+      <input type="range" id="sl-size" min="0.5" max="3.0" step="0.01" value="1.5">
+      <span class="val" id="v-size">1.50</span>
+    </div>
+    <div class="control-row">
+      <label>Rotation X</label>
+      <input type="range" id="sl-rx" min="-180" max="180" step="1" value="0">
+      <span class="val" id="v-rx">0°</span>
+    </div>
+    <div class="control-row">
+      <label>Rotation Y</label>
+      <input type="range" id="sl-ry" min="-180" max="180" step="1" value="0">
+      <span class="val" id="v-ry">0°</span>
+    </div>
+    <div class="control-row">
+      <label>Rotation Z</label>
+      <input type="range" id="sl-rz" min="-180" max="180" step="1" value="0">
+      <span class="val" id="v-rz">0°</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Fork angle (§3.2)</h2>
+    <div class="control-row">
+      <label>Distance d from vertex</label>
+      <input type="range" id="sl-d" min="0.01" max="1.732" step="0.001" value="0.5">
+      <span class="val" id="v-d">0.50s</span>
+    </div>
+    <div class="control-row">
+      <label>θ(d) — fork angle</label>
+      <span class="val" id="v-theta" style="font-size:13px; color:#c4a87a; min-width:auto">—</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Membrane shell (§6)</h2>
+    <div class="control-row">
+      <label>Shell rotation X</label>
+      <input type="range" id="sl-mrx" min="-180" max="180" step="1" value="0">
+      <span class="val" id="v-mrx">0°</span>
+    </div>
+    <div class="control-row">
+      <label>Shell rotation Y</label>
+      <input type="range" id="sl-mry" min="-180" max="180" step="1" value="0">
+      <span class="val" id="v-mry">0°</span>
+    </div>
+    <div class="control-row">
+      <label>Shell rotation Z</label>
+      <input type="range" id="sl-mrz" min="-180" max="180" step="1" value="0">
+      <span class="val" id="v-mrz">0°</span>
+    </div>
+    <div class="control-row">
+      <label>Membrane opacity</label>
+      <input type="range" id="sl-mop" min="0" max="100" step="1" value="30">
+      <span class="val" id="v-mop">30%</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Visibility</h2>
+    <div class="toggle-row">
+      <label>Reuleaux shape</label>
+      <label class="toggle"><input type="checkbox" id="tog-rt" checked><span class="toggle-track"></span></label>
+    </div>
+    <div class="toggle-row">
+      <label>Full circles</label>
+      <label class="toggle"><input type="checkbox" id="tog-circles" checked><span class="toggle-track"></span></label>
+    </div>
+    <div class="toggle-row">
+      <label>6 intersection points</label>
+      <label class="toggle"><input type="checkbox" id="tog-pts" checked><span class="toggle-track"></span></label>
+    </div>
+    <div class="toggle-row">
+      <label>Fork indicator</label>
+      <label class="toggle"><input type="checkbox" id="tog-fork" checked><span class="toggle-track"></span></label>
+    </div>
+    <div class="toggle-row">
+      <label>Hexagram</label>
+      <label class="toggle"><input type="checkbox" id="tog-hex" checked><span class="toggle-track"></span></label>
+    </div>
+    <div class="toggle-row">
+      <label>Membrane shell</label>
+      <label class="toggle"><input type="checkbox" id="tog-mem" checked><span class="toggle-track"></span></label>
+    </div>
+    <div class="toggle-row">
+      <label>Tetrahedron (3D)</label>
+      <label class="toggle"><input type="checkbox" id="tog-tet" checked><span class="toggle-track"></span></label>
+    </div>
+    <div class="toggle-row">
+      <label>Crux info</label>
+      <label class="toggle"><input type="checkbox" id="tog-crux"><span class="toggle-track"></span></label>
+    </div>
+  </div>
+
+  <div id="btn-bar">
+    <button class="btn" id="btn-anim">▶ Animate rotation</button>
+    <button class="btn" id="btn-roll">↻ Roll on surface</button>
+    <button class="btn" id="btn-3d">⬆ Lift to 3D view</button>
+    <button class="btn" id="btn-reset">↺ Reset all</button>
+  </div>
+</div>
+
+<div id="crux-badge">
+  <strong>The Crux</strong>
+  At every intersection point, exactly 2 of 3 circles are present. A Reuleaux triangle requires all 3 arcs — so none can form here. Non-closing is structural, not metric.
+</div>
+
+<div id="info-bar">
+  <div class="info-item"><span class="lbl">Fork θ(d)</span><span class="val" id="ib-theta">—</span></div>
+  <div class="info-item"><span class="lbl">d/s ratio</span><span class="val" id="ib-ds">—</span></div>
+  <div class="info-item"><span class="lbl">Inner radius</span><span class="val" id="ib-inner">—</span></div>
+  <div class="info-item"><span class="lbl">Outer shell</span><span class="val" id="ib-outer">—</span></div>
+  <div class="info-item"><span class="lbl">Membrane Δ</span><span class="val" id="ib-delta">—</span></div>
+  <div class="info-item"><span class="lbl">Mode</span><span class="val" id="ib-mode">2D plane</span></div>
+</div>
+
+<div id="camera-hint">
+  Left-drag: orbit &nbsp;|&nbsp; Right-drag: pan &nbsp;|&nbsp; Scroll: zoom
+</div>
+
+<script>
+const DEG = Math.PI / 180;
+const RAD = 180 / Math.PI;
+
+// ─── Scene setup ──────────────────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const container = document.getElementById('canvas-container');
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a0f);
+scene.fog = new THREE.FogExp2(0x0a0a0f, 0.04);
+
+const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 200);
+camera.position.set(0, 2, 8);
+camera.lookAt(0, 0, 0);
+
+// Lights
+const ambient = new THREE.AmbientLight(0x334466, 1.2);
+scene.add(ambient);
+const dirLight = new THREE.DirectionalLight(0x8899cc, 1.5);
+dirLight.position.set(4, 8, 6);
+dirLight.castShadow = true;
+scene.add(dirLight);
+const rimLight = new THREE.PointLight(0x4466aa, 0.8, 30);
+rimLight.position.set(-5, 3, -3);
+scene.add(rimLight);
+
+// Grid
+const grid = new THREE.GridHelper(20, 40, 0x1a1a2e, 0x111122);
+grid.position.y = -2.5;
+scene.add(grid);
+
+// ─── Orbit controls (manual) ──────────────────────────────────────────────────
+let orbit = { theta: 0.3, phi: 1.1, radius: 8, panX: 0, panY: 0 };
+let mouse = { down: false, right: false, x: 0, y: 0 };
+
+renderer.domElement.addEventListener('mousedown', e => {
+  mouse.down = true;
+  mouse.right = e.button === 2;
+  mouse.x = e.clientX; mouse.y = e.clientY;
+});
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('mouseup', () => { mouse.down = false; });
+window.addEventListener('mousemove', e => {
+  if (!mouse.down) return;
+  const dx = e.clientX - mouse.x, dy = e.clientY - mouse.y;
+  mouse.x = e.clientX; mouse.y = e.clientY;
+  if (mouse.right) {
+    orbit.panX -= dx * 0.01;
+    orbit.panY += dy * 0.01;
+  } else {
+    orbit.theta -= dx * 0.008;
+    orbit.phi = Math.max(0.05, Math.min(Math.PI - 0.05, orbit.phi + dy * 0.008));
+  }
+  updateCamera();
+});
+renderer.domElement.addEventListener('wheel', e => {
+  orbit.radius = Math.max(2, Math.min(30, orbit.radius + e.deltaY * 0.01));
+  updateCamera();
+});
+
+// Touch support
+let lastTouch = null;
+renderer.domElement.addEventListener('touchstart', e => {
+  lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+});
+renderer.domElement.addEventListener('touchmove', e => {
+  if (!lastTouch) return;
+  const dx = e.touches[0].clientX - lastTouch.x;
+  const dy = e.touches[0].clientY - lastTouch.y;
+  lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  orbit.theta -= dx * 0.008;
+  orbit.phi = Math.max(0.05, Math.min(Math.PI - 0.05, orbit.phi + dy * 0.008));
+  updateCamera();
+});
+
+function updateCamera() {
+  const x = orbit.radius * Math.sin(orbit.phi) * Math.sin(orbit.theta) + orbit.panX;
+  const y = orbit.radius * Math.cos(orbit.phi) + orbit.panY;
+  const z = orbit.radius * Math.sin(orbit.phi) * Math.cos(orbit.theta);
+  camera.position.set(x, y, z);
+  camera.lookAt(orbit.panX, orbit.panY, 0);
+}
+updateCamera();
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let state = {
+  s: 1.5,
+  d: 0.5,
+  rx: 0, ry: 0, rz: 0,
+  mrx: 0, mry: 0, mrz: 0,
+  memOpacity: 0.30,
+  showRT: true, showCircles: true, showPts: true,
+  showFork: true, showHex: true, showMem: true, showTet: true,
+  animating: false, rolling: false, lifted: false,
+  rollAngle: 0,
+};
+
+// ─── Groups ───────────────────────────────────────────────────────────────────
+const shapeGroup = new THREE.Group();   // inner: Reuleaux + circles + points + fork + hex
+const memGroup   = new THREE.Group();   // outer: membrane spheres + tetrahedron
+
+scene.add(shapeGroup);
+scene.add(memGroup);
+
+// ─── Materials ────────────────────────────────────────────────────────────────
+const matRT     = new THREE.MeshPhongMaterial({ color: 0x2255aa, transparent: true, opacity: 0.85, side: THREE.DoubleSide, shininess: 80 });
+const matCircA  = new THREE.LineBasicMaterial({ color: 0xe05555, transparent: true, opacity: 0.45 });
+const matCircB  = new THREE.LineBasicMaterial({ color: 0x4a9e6b, transparent: true, opacity: 0.45 });
+const matCircC  = new THREE.LineBasicMaterial({ color: 0x4a7abf, transparent: true, opacity: 0.45 });
+const matHex    = new THREE.LineBasicMaterial({ color: 0xc060c0, transparent: true, opacity: 0.5 });
+const matFork   = new THREE.LineBasicMaterial({ color: 0xc4a87a, transparent: true, opacity: 0.9 });
+const matForkPt = new THREE.MeshPhongMaterial({ color: 0xc4a87a, emissive: 0x442200 });
+const matPtV    = new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x223366 });
+const matPtE    = new THREE.MeshPhongMaterial({ color: 0xffdd44, emissive: 0x443300, shininess: 120 });
+const matMem    = new THREE.MeshPhongMaterial({ color: 0x4488cc, transparent: true, opacity: 0.30, side: THREE.DoubleSide, wireframe: false, shininess: 40 });
+const matMemWire= new THREE.MeshBasicMaterial({ color: 0x7aaddd, transparent: true, opacity: 0.18, wireframe: true });
+const matTet    = new THREE.LineBasicMaterial({ color: 0x88bbee, transparent: true, opacity: 0.6 });
+const matSurf   = new THREE.MeshPhongMaterial({ color: 0x334466, transparent: true, opacity: 0.15, side: THREE.DoubleSide });
+
+// ─── Geometry helpers ─────────────────────────────────────────────────────────
+function circlePoints(cx, cy, cz, r, segs, axis) {
+  // axis: 'xy' (default z=0), 'xz', 'yz'
+  const pts = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    if (!axis || axis === 'xy') pts.push(new THREE.Vector3(cx + r*Math.cos(a), cy + r*Math.sin(a), cz));
+    else if (axis === 'xz') pts.push(new THREE.Vector3(cx + r*Math.cos(a), cy, cz + r*Math.sin(a)));
+  }
+  return pts;
+}
+
+function arcPoints(cx, cy, cz, r, a1, a2, segs) {
+  const pts = [];
+  for (let i = 0; i <= segs; i++) {
+    const a = a1 + (i / segs) * (a2 - a1);
+    pts.push(new THREE.Vector3(cx + r*Math.cos(a), cy + r*Math.sin(a), cz));
+  }
+  return pts;
+}
+
+function makeLine(pts, mat) {
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  return new THREE.Line(geo, mat);
+}
+
+function makeSphere(x, y, z, r, mat) {
+  const geo = new THREE.SphereGeometry(r, 32, 32);
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  return m;
+}
+
+function forkAngle(d, s) {
+  // θ(d) = 2π/3 − 2·arcsin(d/(2s))
+  const ratio = d / (2 * s);
+  if (ratio >= 1) return 0;
+  if (ratio <= 0) return 120;
+  return (2*Math.PI/3 - 2*Math.asin(ratio)) * RAD;
+}
+
+// ─── Build scene ──────────────────────────────────────────────────────────────
+let objects = {};
+
+function buildScene() {
+  // Clear groups
+  while (shapeGroup.children.length) shapeGroup.remove(shapeGroup.children[0]);
+  while (memGroup.children.length)   memGroup.remove(memGroup.children[0]);
+
+  const s = state.s;
+  const sq3 = Math.sqrt(3);
+
+  // Vertices of equilateral triangle (centred at origin)
+  const cx = s / 2, cy = s * sq3 / 6; // centroid offset
+  const A = new THREE.Vector3(0 - cx,        0 - cy,        0);
+  const B = new THREE.Vector3(s - cx,        0 - cy,        0);
+  const C = new THREE.Vector3(s/2 - cx,      s*sq3/2 - cy,  0);
+
+  // External intersection points
+  const PAB = new THREE.Vector3(s/2 - cx,   -s*sq3/2 - cy,  0);
+  const PAC = new THREE.Vector3(-s/2 - cx,   s*sq3/2 - cy,  0);
+  const PBC = new THREE.Vector3(3*s/2 - cx,  s*sq3/2 - cy,  0);
+
+  objects.A = A; objects.B = B; objects.C = C;
+  objects.PAB = PAB; objects.PAC = PAC; objects.PBC = PBC;
+  objects.s = s;
+
+  // ── Reuleaux triangle arcs (3 arcs) ──
+  if (state.showRT) {
+    // Arc centred at A: from B to C (60° arc)
+    const arcA = arcPoints(A.x, A.y, 0, s, Math.atan2(C.y-A.y, C.x-A.x), Math.atan2(B.y-A.y, B.x-A.x), 80);
+    // Arc centred at B: from A to C — going the right way
+    const aBA = Math.atan2(A.y-B.y, A.x-B.x);
+    const aBC = Math.atan2(C.y-B.y, C.x-B.x);
+    const arcB = arcPoints(B.x, B.y, 0, s, aBA, aBC, 80);
+    // Arc centred at C: from A to B
+    const aCA = Math.atan2(A.y-C.y, A.x-C.x);
+    const aCB = Math.atan2(B.y-C.y, B.x-C.x);
+    // need to go the short way
+    let ang1 = aCA, ang2 = aCB;
+    if (ang2 - ang1 > Math.PI) ang2 -= 2*Math.PI;
+    if (ang1 - ang2 > Math.PI) ang1 -= 2*Math.PI;
+    const arcC = arcPoints(C.x, C.y, 0, s, ang1, ang2, 80);
+
+    // Fill the Reuleaux shape
+    const shape = new THREE.Shape();
+    const N = 80;
+    function arcPts2D(cx2, cy2, r, a1, a2, n) {
+      const p = [];
+      for (let i = 0; i <= n; i++) {
+        const a = a1 + (i/n)*(a2-a1);
+        p.push([cx2 + r*Math.cos(a), cy2 + r*Math.sin(a)]);
+      }
+      return p;
+    }
+    // Arc at C from A to B direction
+    const ptCA = arcPts2D(C.x, C.y, s, ang1, ang2, N);
+    shape.moveTo(ptCA[0][0], ptCA[0][1]);
+    for (let i = 1; i < ptCA.length; i++) shape.lineTo(ptCA[i][0], ptCA[i][1]);
+    // Arc at B from C going to A
+    const aBCr = Math.atan2(C.y-B.y, C.x-B.x);
+    const aBAr = Math.atan2(A.y-B.y, A.x-B.x);
+    const ptBCA = arcPts2D(B.x, B.y, s, aBCr, aBAr < aBCr ? aBAr + 2*Math.PI : aBAr, N);
+    for (let i = 1; i < ptBCA.length; i++) shape.lineTo(ptBCA[i][0], ptBCA[i][1]);
+    // Arc at A from B to C
+    const aAB = Math.atan2(B.y-A.y, B.x-A.x);
+    const aAC = Math.atan2(C.y-A.y, C.x-A.x);
+    const ptABC = arcPts2D(A.x, A.y, s, aAB, aAC < aAB ? aAC + 2*Math.PI : aAC, N);
+    for (let i = 1; i < ptABC.length; i++) shape.lineTo(ptABC[i][0], ptABC[i][1]);
+    shape.closePath();
+
+    const shapeGeo = new THREE.ShapeGeometry(shape, 80);
+    const shapeMesh = new THREE.Mesh(shapeGeo, matRT.clone());
+    shapeMesh.position.z = 0;
+    shapeGroup.add(shapeMesh);
+
+    // Arc outlines
+    shapeGroup.add(makeLine(arcA, new THREE.LineBasicMaterial({ color: 0xe05555, opacity: 0.9, transparent: true })));
+    shapeGroup.add(makeLine(arcB, new THREE.LineBasicMaterial({ color: 0x4a9e6b, opacity: 0.9, transparent: true })));
+    shapeGroup.add(makeLine(arcC, new THREE.LineBasicMaterial({ color: 0x4a7abf, opacity: 0.9, transparent: true })));
+  }
+
+  // ── Full generating circles ──
+  if (state.showCircles) {
+    shapeGroup.add(makeLine(circlePoints(A.x, A.y, 0, s, 120), matCircA));
+    shapeGroup.add(makeLine(circlePoints(B.x, B.y, 0, s, 120), matCircB));
+    shapeGroup.add(makeLine(circlePoints(C.x, C.y, 0, s, 120), matCircC));
+  }
+
+  // ── Intersection points ──
+  if (state.showPts) {
+    const ptR = s * 0.045;
+    [[A, matPtV], [B, matPtV], [C, matPtV]].forEach(([p, m]) => {
+      shapeGroup.add(makeSphere(p.x, p.y, 0, ptR, m.clone()));
+    });
+    [[PAB, matPtE], [PAC, matPtE], [PBC, matPtE]].forEach(([p, m]) => {
+      shapeGroup.add(makeSphere(p.x, p.y, 0, ptR * 1.4, m.clone()));
+      // glow ring
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(ptR*1.6, ptR*2.2, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffdd44, transparent: true, opacity: 0.4, side: THREE.DoubleSide })
+      );
+      ring.position.set(p.x, p.y, 0.001);
+      shapeGroup.add(ring);
+    });
+  }
+
+  // ── Hexagram lines ──
+  if (state.showHex) {
+    [[A, PBC], [B, PAC], [C, PAB], [PAB, PAC], [PAC, PBC], [PBC, PAB]].forEach(([p1, p2]) => {
+      shapeGroup.add(makeLine([p1, p2], matHex.clone()));
+    });
+  }
+
+  // ── Fork indicator ──
+  if (state.showFork) {
+    buildFork();
+  }
+
+  // ── Membrane + Tetrahedron ──
+  buildMembrane();
+}
+
+function buildFork() {
+  // Remove existing fork objects
+  const toRemove = shapeGroup.children.filter(c => c.userData.isFork);
+  toRemove.forEach(c => shapeGroup.remove(c));
+
+  const s = state.s;
+  const d = Math.min(state.d, s * Math.sqrt(3) * 0.999);
+  const sq3 = Math.sqrt(3);
+  const cx = s/2, cy = s*sq3/6;
+  const A = new THREE.Vector3(-cx, -cy, 0);
+  const B = new THREE.Vector3(s-cx, -cy, 0);
+  const C = new THREE.Vector3(s/2-cx, s*sq3/2-cy, 0);
+
+  const theta = forkAngle(d, s);
+
+  // At vertex A: fork is from circles B and C
+  // Point on circle B at distance d from A
+  const u = d / s;
+  if (u < 0.001) return;
+  const ratio = Math.min(u / 2, 0.9999);
+  const phi = Math.asin(ratio);
+
+  // Two fork arms from A
+  const armAngle = (2*Math.PI/3 - theta * DEG) / 2;
+  // Direction from A toward centroid (upward)
+  const dirUp = new THREE.Vector3(C.x - A.x, C.y - A.y, 0).normalize();
+  const perpDir = new THREE.Vector3(-dirUp.y, dirUp.x, 0);
+  const mid = new THREE.Vector3(A.x + dirUp.x*d, A.y + dirUp.y*d, 0);
+  const halfSpan = Math.tan((theta * DEG) / 2) * d;
+
+  const forkL = new THREE.Vector3(mid.x - perpDir.x*halfSpan, mid.y - perpDir.y*halfSpan, 0);
+  const forkR = new THREE.Vector3(mid.x + perpDir.x*halfSpan, mid.y + perpDir.y*halfSpan, 0);
+
+  const forkLine = makeLine([A, forkL, A, forkR], matFork.clone());
+  forkLine.userData.isFork = true;
+  shapeGroup.add(forkLine);
+
+  // Dashed arc showing angle
+  const arcPts = [];
+  const arcR = d * 0.35;
+  const baseAngle = Math.atan2(dirUp.y, dirUp.x);
+  const halfT = (theta * DEG) / 2;
+  for (let i = 0; i <= 32; i++) {
+    const a = baseAngle - halfT + (i/32) * theta * DEG;
+    arcPts.push(new THREE.Vector3(A.x + arcR*Math.cos(a), A.y + arcR*Math.sin(a), 0));
+  }
+  const arcMat = new THREE.LineBasicMaterial({ color: 0xc4a87a, transparent: true, opacity: 0.5 });
+  const arcLine = makeLine(arcPts, arcMat);
+  arcLine.userData.isFork = true;
+  shapeGroup.add(arcLine);
+
+  // Dot at fork tip
+  const dot = makeSphere(mid.x, mid.y, 0, s * 0.03, matForkPt.clone());
+  dot.userData.isFork = true;
+  shapeGroup.add(dot);
+}
+
+function buildMembrane() {
+  while (memGroup.children.length) memGroup.remove(memGroup.children[0]);
+
+  const s = state.s;
+  const sq3 = Math.sqrt(3);
+  const h = s * Math.sqrt(2/3);
+
+  // 3D tetrahedron vertices (centred)
+  const cx3 = s/2, cy3 = s*sq3/6;
+  const v0 = new THREE.Vector3(0 - cx3,           0 - cy3,           0);
+  const v1 = new THREE.Vector3(s - cx3,           0 - cy3,           0);
+  const v2 = new THREE.Vector3(s/2 - cx3,         s*sq3/2 - cy3,     0);
+  const v3 = new THREE.Vector3(0,                 0,                  h);
+
+  // Tetrahedron wireframe
+  if (state.showTet) {
+    const edges = [[v0,v1],[v0,v2],[v1,v2],[v0,v3],[v1,v3],[v2,v3]];
+    edges.forEach(([a, b]) => {
+      const l = makeLine([a, b], matTet.clone());
+      memGroup.add(l);
+    });
+    // Vertex dots
+    [v0, v1, v2, v3].forEach((v, i) => {
+      const colors = [0xe05555, 0x4a9e6b, 0x4a7abf, 0xcc88ff];
+      const dot = makeSphere(v.x, v.y, v.z, s*0.04, new THREE.MeshPhongMaterial({ color: colors[i], emissive: colors[i], emissiveIntensity: 0.3 }));
+      memGroup.add(dot);
+    });
+  }
+
+  // Membrane: 4 sphere meshes (transparent), union = shell
+  if (state.showMem) {
+    const mMat = new THREE.MeshPhongMaterial({
+      color: 0x4488cc, transparent: true,
+      opacity: state.memOpacity, side: THREE.DoubleSide,
+      shininess: 60, depthWrite: false
+    });
+    const wMat = new THREE.MeshBasicMaterial({
+      color: 0x7aaddd, transparent: true, opacity: 0.12, wireframe: true
+    });
+
+    [v0, v1, v2, v3].forEach(v => {
+      const sGeo = new THREE.SphereGeometry(s, 32, 24);
+      const sMesh = new THREE.Mesh(sGeo, mMat.clone());
+      sMesh.position.copy(v);
+      memGroup.add(sMesh);
+
+      const wMesh = new THREE.Mesh(sGeo.clone(), wMat.clone());
+      wMesh.position.copy(v);
+      memGroup.add(wMesh);
+    });
+
+    // Membrane thickness readout
+    const innerR = s * 0.46;
+    const outerR = s * 1.37;
+    document.getElementById('ib-inner').textContent = (innerR).toFixed(3) + 's';
+    document.getElementById('ib-outer').textContent = (outerR).toFixed(3) + 's';
+    document.getElementById('ib-delta').textContent = (outerR - innerR).toFixed(3) + 's';
+  }
+
+  // Rolling surface
+  if (state.rolling) {
+    const surfGeo = new THREE.PlaneGeometry(20, 20);
+    const surf = new THREE.Mesh(surfGeo, matSurf.clone());
+    surf.rotation.x = -Math.PI/2;
+    surf.position.y = -s * (1 - 1/Math.sqrt(3));
+    memGroup.add(surf);
+  }
+}
+
+// ─── Reactivity: sync membrane rotation to shape + its own offsets ────────────
+function syncRotations() {
+  // Shape group
+  shapeGroup.rotation.set(state.rx * DEG, state.ry * DEG, state.rz * DEG);
+
+  // Membrane group: base = shape rotation + membrane offsets
+  memGroup.rotation.set(
+    (state.rx + state.mrx) * DEG,
+    (state.ry + state.mry) * DEG,
+    (state.rz + state.mrz) * DEG
+  );
+}
+
+// ─── Readouts ──────────────────────────────────────────────────────────────────
+function updateReadouts() {
+  const s = state.s;
+  const d = state.d;
+  const theta = forkAngle(d, s);
+  document.getElementById('v-theta').textContent  = theta.toFixed(1) + '°';
+  document.getElementById('ib-theta').textContent = theta.toFixed(2) + '°';
+  document.getElementById('ib-ds').textContent    = (d/s).toFixed(3);
+  document.getElementById('ib-mode').textContent  = state.lifted ? '3D tetrahedron' : state.rolling ? 'Rolling' : '2D plane';
+}
+
+// ─── Controls wiring ──────────────────────────────────────────────────────────
+function wire(id, valId, prop, suffix, rebuild) {
+  const el = document.getElementById(id);
+  const vEl = document.getElementById(valId);
+  el.addEventListener('input', () => {
+    state[prop] = parseFloat(el.value);
+    vEl.textContent = state[prop].toFixed(prop.includes('r') && !prop.includes('mem') ? 0 : 2) + suffix;
+    if (rebuild) buildScene();
+    else { buildFork(); buildMembrane(); }
+    syncRotations();
+    updateReadouts();
+  });
+}
+
+wire('sl-size', 'v-size', 's',   '',   true);
+wire('sl-rx',   'v-rx',   'rx',  '°',  false);
+wire('sl-ry',   'v-ry',   'ry',  '°',  false);
+wire('sl-rz',   'v-rz',   'rz',  '°',  false);
+wire('sl-mrx',  'v-mrx',  'mrx', '°',  false);
+wire('sl-mry',  'v-mry',  'mry', '°',  false);
+wire('sl-mrz',  'v-mrz',  'mrz', '°',  false);
+
+document.getElementById('sl-d').addEventListener('input', function() {
+  state.d = parseFloat(this.value);
+  document.getElementById('v-d').textContent = state.d.toFixed(2) + 's';
+  buildFork();
+  updateReadouts();
+});
+
+document.getElementById('sl-mop').addEventListener('input', function() {
+  state.memOpacity = parseFloat(this.value) / 100;
+  document.getElementById('v-mop').textContent = Math.round(state.memOpacity * 100) + '%';
+  buildMembrane();
+});
+
+// Toggles
+const toggleMap = {
+  'tog-rt':      ['showRT',      true],
+  'tog-circles': ['showCircles', true],
+  'tog-pts':     ['showPts',     true],
+  'tog-fork':    ['showFork',    false],
+  'tog-hex':     ['showHex',     true],
+  'tog-mem':     ['showMem',     false],
+  'tog-tet':     ['showTet',     false],
+};
+
+Object.entries(toggleMap).forEach(([id, [prop, full]]) => {
+  document.getElementById(id).addEventListener('change', function() {
+    state[prop] = this.checked;
+    if (full) buildScene(); else { buildFork(); buildMembrane(); }
+  });
+});
+
+document.getElementById('tog-crux').addEventListener('change', function() {
+  document.getElementById('crux-badge').classList.toggle('visible', this.checked);
+});
+
+// ─── Buttons ──────────────────────────────────────────────────────────────────
+let animBtn = document.getElementById('btn-anim');
+animBtn.addEventListener('click', () => {
+  state.animating = !state.animating;
+  animBtn.classList.toggle('active', state.animating);
+  animBtn.textContent = state.animating ? '⏸ Pause animation' : '▶ Animate rotation';
+});
+
+let rollBtn = document.getElementById('btn-roll');
+rollBtn.addEventListener('click', () => {
+  state.rolling = !state.rolling;
+  rollBtn.classList.toggle('active', state.rolling);
+  rollBtn.textContent = state.rolling ? '⏹ Stop rolling' : '↻ Roll on surface';
+  buildMembrane();
+  updateReadouts();
+});
+
+document.getElementById('btn-3d').addEventListener('click', () => {
+  state.lifted = !state.lifted;
+  document.getElementById('btn-3d').classList.toggle('active', state.lifted);
+  document.getElementById('btn-3d').textContent = state.lifted ? '⬇ Return to 2D' : '⬆ Lift to 3D view';
+
+  if (state.lifted) {
+    // Animate camera to 3D angle
+    orbit.phi = 0.8; orbit.theta = 0.5; orbit.radius = 9;
+    document.getElementById('ib-mode').textContent = '3D tetrahedron';
+  } else {
+    orbit.phi = Math.PI/2 - 0.05; orbit.theta = 0; orbit.radius = 8;
+    document.getElementById('ib-mode').textContent = '2D plane';
+  }
+  updateCamera();
+  buildMembrane();
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  state = {
+    s: 1.5, d: 0.5,
+    rx: 0, ry: 0, rz: 0,
+    mrx: 0, mry: 0, mrz: 0,
+    memOpacity: 0.30,
+    showRT: true, showCircles: true, showPts: true,
+    showFork: true, showHex: true, showMem: true, showTet: true,
+    animating: false, rolling: false, lifted: false,
+    rollAngle: 0,
+  };
+  ['sl-size','sl-d','sl-rx','sl-ry','sl-rz','sl-mrx','sl-mry','sl-mrz','sl-mop'].forEach(id => {
+    const defaults = { 'sl-size':1.5,'sl-d':0.5,'sl-rx':0,'sl-ry':0,'sl-rz':0,'sl-mrx':0,'sl-mry':0,'sl-mrz':0,'sl-mop':30 };
+    document.getElementById(id).value = defaults[id];
+  });
+  ['v-size','v-d','v-rx','v-ry','v-rz','v-mrx','v-mry','v-mrz','v-mop'].forEach((id, i) => {
+    const vals = ['1.50','0.50s','0°','0°','0°','0°','0°','0°','30%'];
+    document.getElementById(id).textContent = vals[i];
+  });
+  ['tog-rt','tog-circles','tog-pts','tog-fork','tog-hex','tog-mem','tog-tet'].forEach(id => {
+    document.getElementById(id).checked = true;
+  });
+  document.getElementById('tog-crux').checked = false;
+  document.getElementById('crux-badge').classList.remove('visible');
+  animBtn.classList.remove('active'); animBtn.textContent = '▶ Animate rotation';
+  rollBtn.classList.remove('active'); rollBtn.textContent = '↻ Roll on surface';
+  document.getElementById('btn-3d').classList.remove('active'); document.getElementById('btn-3d').textContent = '⬆ Lift to 3D view';
+  orbit = { theta: 0.3, phi: 1.1, radius: 8, panX: 0, panY: 0 };
+  updateCamera();
+  buildScene();
+  syncRotations();
+  updateReadouts();
+});
+
+// ─── Resize ───────────────────────────────────────────────────────────────────
+function onResize() {
+  const w = container.clientWidth, h = container.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+// ─── Animate loop ─────────────────────────────────────────────────────────────
+let tick = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  tick += 0.008;
+
+  if (state.animating) {
+    state.ry = (state.ry + 0.4) % 360;
+    state.rx = Math.sin(tick * 0.5) * 25;
+    document.getElementById('sl-ry').value = state.ry;
+    document.getElementById('v-ry').textContent = Math.round(state.ry) + '°';
+    document.getElementById('sl-rx').value = state.rx;
+    document.getElementById('v-rx').textContent = Math.round(state.rx) + '°';
+    syncRotations();
+  }
+
+  if (state.rolling) {
+    // Roll: 3 bobs per revolution
+    state.rollAngle += 0.01;
+    const s = state.s;
+    // Centroid height oscillation
+    const bobH = s * (2/Math.sqrt(3) - 1) * Math.abs(Math.sin(state.rollAngle * 3));
+    shapeGroup.position.y = bobH - s * (1 - 1/Math.sqrt(3));
+    shapeGroup.position.x = state.rollAngle * s * 0.8 - 3;
+    shapeGroup.rotation.z = -state.rollAngle;
+    syncRotations();
+  } else {
+    if (!state.animating) {
+      // reset position
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+buildScene();
+syncRotations();
+updateReadouts();
+animate();
+
+// Initial readouts
+document.getElementById('v-d').textContent   = '0.50s';
+document.getElementById('v-size').textContent = '1.50';
+</script>
+</body>
+</html>

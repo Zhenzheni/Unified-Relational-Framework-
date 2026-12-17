@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPM Cloud Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #05080f;
+  --bg2: #090d18;
+  --bg3: #0d1425;
+  --panel: #0f1829;
+  --border: rgba(80,160,255,0.12);
+  --border2: rgba(80,160,255,0.25);
+  --accent: #3d8fff;
+  --accent2: #00e5c0;
+  --accent3: #ff6b35;
+  --accent4: #c77dff;
+  --text: #e8f0ff;
+  --muted: #5a7098;
+  --dim: #2a3a55;
+  --mono: 'Space Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+  --glow: 0 0 20px rgba(61,143,255,0.15);
+  --glow2: 0 0 30px rgba(0,229,192,0.1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow-x: hidden; }
+
+/* ── SCANLINE overlay ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0; pointer-events: none; z-index: 9999;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+}
+
+/* ── LAYOUT ── */
+.shell { display: grid; grid-template-rows: 52px 1fr; min-height: 100vh; }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px; background: var(--bg2);
+  border-bottom: 1px solid var(--border2);
+  position: sticky; top: 0; z-index: 100;
+}
+.topbar-logo { font-family: var(--mono); font-size: 13px; color: var(--accent); letter-spacing: 0.12em; display: flex; align-items: center; gap: 10px; }
+.topbar-logo::before { content: ''; display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 8px var(--accent2); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.topbar-right { display: flex; align-items: center; gap: 16px; }
+.topbar-stat { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.topbar-stat span { color: var(--accent2); }
+
+.main { display: grid; grid-template-columns: 1fr 300px; gap: 0; height: calc(100vh - 52px); }
+
+/* ── CANVAS AREA ── */
+.canvas-area { display: flex; flex-direction: column; padding: 16px; gap: 12px; overflow: hidden; }
+.canvas-wrap {
+  position: relative; flex: 1; border: 1px solid var(--border2);
+  border-radius: 4px; overflow: hidden; background: #020510;
+  box-shadow: var(--glow), inset 0 0 80px rgba(0,0,0,0.5);
+}
+canvas#sim { display: block; width: 100%; height: 100%; }
+
+/* corner decorations */
+.canvas-wrap::before, .canvas-wrap::after {
+  content: ''; position: absolute; width: 16px; height: 16px; z-index: 10; pointer-events: none;
+}
+.canvas-wrap::before { top: -1px; left: -1px; border-top: 2px solid var(--accent); border-left: 2px solid var(--accent); }
+.canvas-wrap::after  { bottom: -1px; right: -1px; border-bottom: 2px solid var(--accent2); border-right: 2px solid var(--accent2); }
+
+/* overlay labels */
+.canvas-label {
+  position: absolute; font-family: var(--mono); font-size: 10px; color: rgba(61,143,255,0.6);
+  letter-spacing: 0.08em; pointer-events: none;
+}
+.canvas-label.tl { top: 10px; left: 12px; }
+.canvas-label.tr { top: 10px; right: 12px; color: rgba(0,229,192,0.6); }
+.canvas-label.bl { bottom: 10px; left: 12px; }
+.canvas-label.br { bottom: 10px; right: 12px; color: rgba(255,107,53,0.6); }
+
+/* ── TELEMETRY STRIP ── */
+.telemetry {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+  flex-shrink: 0;
+}
+.telem-card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 4px;
+  padding: 10px 14px; position: relative; overflow: hidden;
+}
+.telem-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.4;
+}
+.telem-label { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
+.telem-val { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--text); line-height: 1; }
+.telem-unit { font-family: var(--mono); font-size: 9px; color: var(--muted); margin-top: 4px; }
+.telem-bar { position: absolute; bottom: 0; left: 0; height: 2px; background: var(--accent); transition: width 0.3s; }
+.telem-card.green .telem-bar { background: var(--accent2); }
+.telem-card.orange .telem-bar { background: var(--accent3); }
+.telem-card.purple .telem-bar { background: var(--accent4); }
+.telem-card.red .telem-bar { background: #ff4060; }
+
+/* ── MINI SPARKLINES (telemetry history) ── */
+.sparkline { margin-top: 4px; height: 24px; }
+
+/* ── SIDE PANEL ── */
+.sidebar {
+  background: var(--bg2); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
+}
+.sidebar::-webkit-scrollbar { width: 4px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 2px; }
+
+.section { padding: 16px; border-bottom: 1px solid var(--border); }
+.section-title {
+  font-family: var(--mono); font-size: 9px; color: var(--muted);
+  letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 14px;
+  display: flex; align-items: center; gap: 8px;
+}
+.section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+/* controls */
+.ctrl { margin-bottom: 14px; }
+.ctrl:last-child { margin-bottom: 0; }
+.ctrl-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.ctrl-name { font-family: var(--sans); font-size: 12px; color: var(--text); }
+.ctrl-eq { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+.ctrl-val { font-family: var(--mono); font-size: 13px; color: var(--accent); min-width: 40px; text-align: right; }
+input[type=range] {
+  width: 100%; -webkit-appearance: none; height: 2px;
+  background: var(--dim); border-radius: 1px; outline: none; cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--accent); border: 2px solid var(--bg); cursor: pointer;
+  box-shadow: 0 0 6px var(--accent);
+}
+input[type=range]:focus::-webkit-slider-thumb { box-shadow: 0 0 10px var(--accent); }
+
+/* buttons */
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em;
+  padding: 7px 12px; border-radius: 3px; cursor: pointer;
+  border: 1px solid var(--border2); background: transparent; color: var(--muted);
+  transition: all 0.15s; text-transform: uppercase;
+}
+.btn:hover { color: var(--text); border-color: var(--accent); background: rgba(61,143,255,0.08); }
+.btn.active { color: var(--accent); border-color: var(--accent); background: rgba(61,143,255,0.12); box-shadow: 0 0 12px rgba(61,143,255,0.2); }
+.btn.green { color: var(--accent2); border-color: var(--accent2); background: rgba(0,229,192,0.08); box-shadow: 0 0 12px rgba(0,229,192,0.15); }
+.btn.orange { border-color: rgba(255,107,53,0.4); color: var(--accent3); }
+.btn.orange:hover { background: rgba(255,107,53,0.1); }
+.btn.csv { border-color: rgba(199,125,255,0.4); color: var(--accent4); width: 100%; text-align: center; }
+.btn.csv:hover { background: rgba(199,125,255,0.1); }
+
+/* legend */
+.legend-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 11px; color: var(--muted); }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* equation display */
+.eq-box {
+  background: var(--bg3); border: 1px solid var(--border); border-radius: 3px;
+  padding: 10px 12px; margin-bottom: 8px; font-family: var(--mono); font-size: 10px;
+  color: var(--accent2); line-height: 1.8;
+}
+.eq-comment { color: var(--muted); }
+
+/* telemetry log */
+.log-wrap { background: var(--bg3); border: 1px solid var(--border); border-radius: 3px; height: 120px; overflow-y: auto; padding: 8px; }
+.log-wrap::-webkit-scrollbar { width: 3px; }
+.log-wrap::-webkit-scrollbar-thumb { background: var(--dim); }
+.log-line { font-family: var(--mono); font-size: 9px; color: var(--muted); line-height: 1.7; }
+.log-line .ts { color: var(--dim); }
+.log-line .ev { color: var(--accent2); }
+.log-line .warn { color: var(--accent3); }
+
+/* phase diagram */
+#phase-canvas { width: 100%; border: 1px solid var(--border); border-radius: 3px; background: #020510; display: block; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="topbar-logo">GPM CLOUD SIM v3.3 &nbsp;/&nbsp; GRAVITATIONAL PRESSURE MODEL</div>
+    <div class="topbar-right">
+      <div class="topbar-stat">SIM TIME <span id="ts-time">0.00</span>s</div>
+      <div class="topbar-stat">FRAME <span id="ts-frame">0</span></div>
+      <div class="topbar-stat">PARTICLES <span id="ts-p">0</span></div>
+      <div class="topbar-stat">COHERENT <span id="ts-c">0%</span></div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="canvas-area">
+      <div class="canvas-wrap">
+        <canvas id="sim"></canvas>
+        <div class="canvas-label tl" id="lbl-mode">PARTICLE + FIELD VIEW</div>
+        <div class="canvas-label tr" id="lbl-phi">φ_tol = 0.45</div>
+        <div class="canvas-label bl" id="lbl-kappa">κ = 0.07</div>
+        <div class="canvas-label br" id="lbl-rho">ρG = 1.0</div>
+      </div>
+      <div class="telemetry">
+        <div class="telem-card">
+          <div class="telem-label">Coherence %</div>
+          <div class="telem-val" id="t-coh">0</div>
+          <div class="telem-unit">% particles in phase lock</div>
+          <canvas class="sparkline" id="sp-coh" width="200" height="24"></canvas>
+          <div class="telem-bar" id="tb-coh" style="width:0%"></div>
+        </div>
+        <div class="telem-card green">
+          <div class="telem-label">Field Energy ρG</div>
+          <div class="telem-val" id="t-energy">0.00</div>
+          <div class="telem-unit">Σ(amp·κ·ρ)</div>
+          <canvas class="sparkline" id="sp-energy" width="200" height="24"></canvas>
+          <div class="telem-bar" id="tb-energy" style="width:0%"></div>
+        </div>
+        <div class="telem-card orange">
+          <div class="telem-label">Avg Phase Φ</div>
+          <div class="telem-val" id="t-phase">0.00</div>
+          <div class="telem-unit">mean coherence val</div>
+          <canvas class="sparkline" id="sp-phase" width="200" height="24"></canvas>
+          <div class="telem-bar" id="tb-phase" style="width:0%"></div>
+        </div>
+        <div class="telem-card purple">
+          <div class="telem-label">Boundary Events</div>
+          <div class="telem-val" id="t-bnd">0</div>
+          <div class="telem-unit">φ threshold crossings</div>
+          <canvas class="sparkline" id="sp-bnd" width="200" height="24"></canvas>
+          <div class="telem-bar" id="tb-bnd" style="width:0%"></div>
+        </div>
+        <div class="telem-card red">
+          <div class="telem-label">Turbulence Index</div>
+          <div class="telem-val" id="t-turb">0.00</div>
+          <div class="telem-unit">RMS velocity divergence</div>
+          <canvas class="sparkline" id="sp-turb" width="200" height="24"></canvas>
+          <div class="telem-bar" id="tb-turb" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar">
+      <!-- GPM EQUATIONS -->
+      <div class="section">
+        <div class="section-title">GPM Equations</div>
+        <div class="eq-box">
+          <span class="eq-comment">// oscillatory pressure field</span><br>
+          P(x,t) = Σ A·sin(r·κ − ω·t + φ₀) / r<br>
+          <span class="eq-comment">// coherence field</span><br>
+          C(x,t) = ½ + ½·sin(P·0.05)<br>
+          <span class="eq-comment">// phase gradient force</span><br>
+          F = ∇C · ρG<br>
+          <span class="eq-comment">// turbulence suppression</span><br>
+          v' = v · λ_damp
+        </div>
+        <div class="eq-box">
+          <span class="eq-comment">// boundary condition</span><br>
+          stable ⟺ C(x,t) > φ_tol<br>
+          <span class="eq-comment">// identity threshold (GPM §511keV)</span><br>
+          collapse ⟺ ρG > G_max²
+        </div>
+      </div>
+
+      <!-- CONTROLS -->
+      <div class="section">
+        <div class="section-title">Field Parameters</div>
+        <div class="ctrl">
+          <div class="ctrl-header">
+            <span class="ctrl-name">oscillation freq κ</span>
+            <span class="ctrl-val" id="v-kappa">0.07</span>
+          </div>
+          <div class="ctrl-eq">shell spacing = 2π/κ</div>
+          <input type="range" id="s-kappa" min="0.01" max="0.25" step="0.005" value="0.07">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-header">
+            <span class="ctrl-name">coherence threshold φ_tol</span>
+            <span class="ctrl-val" id="v-phi">0.45</span>
+          </div>
+          <div class="ctrl-eq">stable ⟺ C > φ_tol</div>
+          <input type="range" id="s-phi" min="0.05" max="0.95" step="0.01" value="0.45">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-header">
+            <span class="ctrl-name">grav. pressure ρG</span>
+            <span class="ctrl-val" id="v-rho">1.0</span>
+          </div>
+          <div class="ctrl-eq">F_grad ∝ ρG</div>
+          <input type="range" id="s-rho" min="0.05" max="4.0" step="0.05" value="1.0">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-header">
+            <span class="ctrl-name">turbulence damping λ</span>
+            <span class="ctrl-val" id="v-damp">0.85</span>
+          </div>
+          <div class="ctrl-eq">NS regularisation</div>
+          <input type="range" id="s-damp" min="0.5" max="0.999" step="0.005" value="0.85">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-header">
+            <span class="ctrl-name">pressure nodes</span>
+            <span class="ctrl-val" id="v-nodes">5</span>
+          </div>
+          <div class="ctrl-eq">oscillatory emitters</div>
+          <input type="range" id="s-nodes" min="1" max="12" step="1" value="5">
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-header">
+            <span class="ctrl-name">particle count</span>
+            <span class="ctrl-val" id="v-parts">400</span>
+          </div>
+          <div class="ctrl-eq">fluid parcels</div>
+          <input type="range" id="s-parts" min="50" max="1200" step="50" value="400">
+        </div>
+      </div>
+
+      <!-- VIEW MODE -->
+      <div class="section">
+        <div class="section-title">Render Mode</div>
+        <div class="btn-row">
+          <button class="btn active" id="btn-both">Particles + Field</button>
+          <button class="btn" id="btn-field">Field only</button>
+          <button class="btn" id="btn-parts">Particles only</button>
+          <button class="btn" id="btn-vectors">+ Vectors</button>
+        </div>
+      </div>
+
+      <!-- ACTIONS -->
+      <div class="section">
+        <div class="section-title">Actions</div>
+        <div class="btn-row" style="margin-bottom:8px">
+          <button class="btn active green" id="btn-play">⏸ Pause</button>
+          <button class="btn orange" id="btn-reset">Reset</button>
+          <button class="btn orange" id="btn-storm">Seed Storm</button>
+        </div>
+        <button class="btn csv" id="btn-csv">⬇ Export Telemetry CSV</button>
+      </div>
+
+      <!-- PHASE DIAGRAM -->
+      <div class="section">
+        <div class="section-title">Phase Portrait</div>
+        <canvas id="phase-canvas" height="140"></canvas>
+        <div style="font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:6px">velocity vs coherence — last 200 particles</div>
+      </div>
+
+      <!-- LEGEND -->
+      <div class="section">
+        <div class="section-title">Legend</div>
+        <div class="legend-row"><div class="legend-dot" style="background:#4fa8f0;box-shadow:0 0 4px #4fa8f0"></div>high coherence (cloud parcel)</div>
+        <div class="legend-row"><div class="legend-dot" style="background:rgba(200,200,220,0.5)"></div>partial coherence (wispy)</div>
+        <div class="legend-row"><div class="legend-dot" style="background:#ff6b35;box-shadow:0 0 4px #ff6b35"></div>pressure node (GPM emitter)</div>
+        <div class="legend-row"><div class="legend-dot" style="background:#00e5c0;box-shadow:0 0 4px #00e5c0"></div>shell boundary ring</div>
+        <div class="legend-row"><div class="legend-dot" style="background:#c77dff;box-shadow:0 0 4px #c77dff"></div>vector field arrows</div>
+      </div>
+
+      <!-- LIVE LOG -->
+      <div class="section">
+        <div class="section-title">Event Log</div>
+        <div class="log-wrap" id="event-log"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──
+let kappa=0.07, phi_tol=0.45, rho_G=1.0, damping=0.85, nodeCount=5, partTarget=400;
+let viewMode='both', showVectors=false, running=true;
+let t=0, frame=0, boundaryEvents=0, totalBndEvents=0;
+let particles=[], pressureNodes=[];
+const sparkData={coh:[],energy:[],phase:[],bnd:[],turb:[]};
+const MAX_SPARK=80;
+const telemHistory=[];
+let lastLogTime=0;
+
+// ── CANVAS SETUP ──
+const simCanvas=document.getElementById('sim');
+const ctx=simCanvas.getContext('2d');
+const phaseCanvas=document.getElementById('phase-canvas');
+const pctx=phaseCanvas.getContext('2d');
+
+function resizeSim(){
+  const wrap=simCanvas.parentElement;
+  simCanvas.width=wrap.clientWidth;
+  simCanvas.height=wrap.clientHeight;
+}
+window.addEventListener('resize',resizeSim);
+resizeSim();
+
+function W(){return simCanvas.width;}
+function H(){return simCanvas.height;}
+
+// ── UTILS ──
+const rf=(a,b)=>a+Math.random()*(b-a);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+// ── PARTICLES ──
+function makeParticle(x,y,water){
+  return {
+    x:x??rf(20,W()-20), y:y??rf(40,H()-40),
+    vx:rf(-0.4,0.4), vy:rf(-0.2,0.2),
+    phase:rf(0,Math.PI*2), mass:rf(0.6,1.6),
+    coherence:0, prevCoh:0, water:water??rf(0.3,1),
+    trail:[]
+  };
+}
+
+function initParticles(n){
+  particles=[];
+  for(let i=0;i<n;i++) particles.push(makeParticle());
+}
+
+function initNodes(n){
+  pressureNodes=[];
+  for(let i=0;i<n;i++) pressureNodes.push({
+    x:rf(80,W()-80), y:rf(60,H()-60),
+    freq:rf(0.02,0.1), amp:rf(25,65), phase:rf(0,Math.PI*2),
+    vx:rf(-0.15,0.15), vy:rf(-0.1,0.1)
+  });
+}
+
+function init(){
+  resizeSim();
+  initParticles(partTarget);
+  initNodes(nodeCount);
+  boundaryEvents=0; totalBndEvents=0;
+  logEvent('init','simulation initialised');
+  logEvent('init',`${partTarget} parcels, ${nodeCount} pressure nodes`);
+}
+
+// ── GPM PHYSICS ──
+function pressureAt(x,y,time){
+  let p=0;
+  for(const nd of pressureNodes){
+    const dx=x-nd.x, dy=y-nd.y;
+    const r=Math.sqrt(dx*dx+dy*dy)+0.5;
+    p+=nd.amp*Math.sin(r*kappa - nd.freq*time + nd.phase)/(r*0.08+1);
+  }
+  return p;
+}
+
+function coherenceAt(x,y,time){
+  return 0.5+0.5*Math.sin(pressureAt(x,y,time)*0.055);
+}
+
+function update(){
+  if(!running) return;
+  t+=0.5; frame++;
+  boundaryEvents=0;
+  const DT=0.018;
+
+  for(const p of particles){
+    p.prevCoh=p.coherence;
+    const c0=coherenceAt(p.x,p.y,t);
+    const cR=coherenceAt(p.x+1.5,p.y,t);
+    const cU=coherenceAt(p.x,p.y-1.5,t);
+    const gx=(cR-c0)*28*rho_G;
+    const gy=(cU-c0)*28*rho_G - 0.018*rho_G;
+
+    p.vx+=gx*DT; p.vy+=gy*DT;
+    // NS turbulence suppression
+    p.vx*=damping; p.vy*=damping;
+    p.vx=clamp(p.vx,-2.5,2.5); p.vy=clamp(p.vy,-2.5,2.5);
+    p.x+=p.vx; p.y+=p.vy;
+
+    if(p.x<3){p.x=3;p.vx*=-0.6;} if(p.x>W()-3){p.x=W()-3;p.vx*=-0.6;}
+    if(p.y<3){p.y=3;p.vy*=-0.6;} if(p.y>H()-3){p.y=H()-3;p.vy*=-0.6;}
+
+    p.phase+=kappa*0.5;
+    p.coherence=c0;
+
+    // boundary event detection
+    if((p.prevCoh<phi_tol&&c0>=phi_tol)||(p.prevCoh>=phi_tol&&c0<phi_tol)){
+      boundaryEvents++; totalBndEvents++;
+    }
+
+    // trail
+    p.trail.push({x:p.x,y:p.y,c:c0});
+    if(p.trail.length>6) p.trail.shift();
+  }
+
+  // drift nodes
+  for(const nd of pressureNodes){
+    nd.x+=nd.vx+Math.sin(nd.freq*t+nd.phase)*0.3;
+    nd.y+=nd.vy+Math.cos(nd.freq*t*0.7)*0.2;
+    nd.x=clamp(nd.x,60,W()-60);
+    nd.y=clamp(nd.y,40,H()-40);
+  }
+
+  // log events
+  if(boundaryEvents>15&&t-lastLogTime>60){
+    logEvent('warn',`high boundary crossings: ${boundaryEvents}`);
+    lastLogTime=t;
+  }
+}
+
+// ── RENDER ──
+function drawField(){
+  const res=10;
+  const iW=W(), iH=H();
+  for(let gx=0;gx<iW;gx+=res){
+    for(let gy=0;gy<iH;gy+=res){
+      const c=coherenceAt(gx+res/2,gy+res/2,t);
+      if(c>phi_tol){
+        const intensity=(c-phi_tol)/(1-phi_tol);
+        ctx.fillStyle=`rgba(30,80,180,${intensity*0.35})`;
+        ctx.fillRect(gx,gy,res,res);
+        if(intensity>0.7){
+          ctx.fillStyle=`rgba(100,180,255,${intensity*0.15})`;
+          ctx.fillRect(gx,gy,res,res);
+        }
+      } else {
+        const i=(phi_tol-c)/phi_tol;
+        ctx.fillStyle=`rgba(0,60,30,${i*0.08})`;
+        ctx.fillRect(gx,gy,res,res);
+      }
+    }
+  }
+}
+
+function drawNodes(){
+  for(const nd of pressureNodes){
+    const pulse=Math.abs(Math.sin(nd.freq*t+nd.phase));
+    // shell rings
+    for(let ring=1;ring<=5;ring++){
+      const rr=nd.amp*ring*0.55*(0.85+pulse*0.15);
+      const alpha=Math.max(0,(1-ring*0.18))*pulse*0.6;
+      ctx.strokeStyle=`rgba(0,229,192,${alpha})`;
+      ctx.lineWidth=0.5;
+      ctx.beginPath(); ctx.arc(nd.x,nd.y,rr,0,Math.PI*2); ctx.stroke();
+    }
+    // glow
+    const g=ctx.createRadialGradient(nd.x,nd.y,0,nd.x,nd.y,nd.amp*0.6);
+    g.addColorStop(0,`rgba(255,107,53,${0.4+pulse*0.3})`);
+    g.addColorStop(1,'rgba(255,107,53,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(nd.x,nd.y,nd.amp*0.6,0,Math.PI*2); ctx.fill();
+    // core dot
+    ctx.fillStyle='#ff6b35'; ctx.shadowColor='#ff6b35'; ctx.shadowBlur=10;
+    ctx.beginPath(); ctx.arc(nd.x,nd.y,4+pulse*2,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  }
+}
+
+function drawParticles(){
+  for(const p of particles){
+    const c=p.coherence;
+    // draw trail
+    if(p.trail.length>1){
+      for(let i=1;i<p.trail.length;i++){
+        const a=i/p.trail.length*0.15*c;
+        ctx.strokeStyle=`rgba(100,180,255,${a})`;
+        ctx.lineWidth=0.5;
+        ctx.beginPath();
+        ctx.moveTo(p.trail[i-1].x,p.trail[i-1].y);
+        ctx.lineTo(p.trail[i].x,p.trail[i].y);
+        ctx.stroke();
+      }
+    }
+    // particle
+    if(c>phi_tol){
+      const intensity=(c-phi_tol)/(1-phi_tol);
+      const r=clamp(40+intensity*100,0,255)|0;
+      const g=clamp(130+intensity*50,0,255)|0;
+      const b=255;
+      const sz=1.5+p.water*2.5*c;
+      ctx.fillStyle=`rgba(${r},${g},${b},${0.5+intensity*0.5})`;
+      if(intensity>0.6){ ctx.shadowColor=`rgba(${r},${g},${b},0.6)`; ctx.shadowBlur=4; }
+      ctx.beginPath(); ctx.arc(p.x,p.y,sz,0,Math.PI*2); ctx.fill();
+      ctx.shadowBlur=0;
+    } else {
+      const t2=c/phi_tol;
+      const gray=clamp(180+t2*40,0,255)|0;
+      ctx.fillStyle=`rgba(${gray},${gray},${gray+20},${0.12+t2*0.25})`;
+      ctx.beginPath(); ctx.arc(p.x,p.y,1+p.water*t2,0,Math.PI*2); ctx.fill();
+    }
+  }
+}
+
+function drawVectors(){
+  const step=40;
+  ctx.strokeStyle='rgba(199,125,255,0.5)'; ctx.lineWidth=0.7;
+  for(let gx=step/2;gx<W();gx+=step){
+    for(let gy=step/2;gy<H();gy+=step){
+      const c0=coherenceAt(gx,gy,t);
+      const cR=coherenceAt(gx+2,gy,t);
+      const cU=coherenceAt(gx,gy-2,t);
+      const fx=(cR-c0)*200*rho_G;
+      const fy=(cU-c0)*200*rho_G-0.6;
+      const len=Math.sqrt(fx*fx+fy*fy);
+      if(len<0.01) continue;
+      const sc=Math.min(14,len*8)/len;
+      ctx.beginPath();
+      ctx.moveTo(gx,gy);
+      ctx.lineTo(gx+fx*sc,gy+fy*sc);
+      ctx.stroke();
+      // arrowhead
+      const angle=Math.atan2(fy,fx);
+      const ex=gx+fx*sc, ey=gy+fy*sc;
+      ctx.beginPath();
+      ctx.moveTo(ex,ey);
+      ctx.lineTo(ex-4*Math.cos(angle-0.4),ey-4*Math.sin(angle-0.4));
+      ctx.moveTo(ex,ey);
+      ctx.lineTo(ex-4*Math.cos(angle+0.4),ey-4*Math.sin(angle+0.4));
+      ctx.stroke();
+    }
+  }
+}
+
+function render(){
+  ctx.clearRect(0,0,W(),H());
+  // faint grid
+  ctx.strokeStyle='rgba(80,160,255,0.03)'; ctx.lineWidth=0.5;
+  for(let gx=0;gx<W();gx+=60){ ctx.beginPath();ctx.moveTo(gx,0);ctx.lineTo(gx,H());ctx.stroke(); }
+  for(let gy=0;gy<H();gy+=60){ ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W(),gy);ctx.stroke(); }
+
+  if(viewMode==='both'||viewMode==='field') drawField();
+  drawNodes();
+  if(viewMode==='both'||viewMode==='parts') drawParticles();
+  if(showVectors) drawVectors();
+}
+
+// ── PHASE PORTRAIT ──
+function drawPhasePortrait(){
+  const pw=phaseCanvas.width, ph=phaseCanvas.height;
+  pctx.clearRect(0,0,pw,ph);
+  pctx.fillStyle='#020510'; pctx.fillRect(0,0,pw,ph);
+  pctx.strokeStyle='rgba(80,160,255,0.08)'; pctx.lineWidth=0.5;
+  pctx.beginPath();pctx.moveTo(pw/2,0);pctx.lineTo(pw/2,ph);pctx.stroke();
+  pctx.beginPath();pctx.moveTo(0,ph/2);pctx.lineTo(pw,ph/2);pctx.stroke();
+
+  const sample=particles.slice(-200);
+  for(const p of sample){
+    const speed=Math.sqrt(p.vx*p.vx+p.vy*p.vy);
+    const px=clamp((p.coherence)*pw,0,pw-1);
+    const py=clamp(ph-(speed/2.5)*ph,0,ph-1);
+    const c=p.coherence;
+    if(c>phi_tol){
+      pctx.fillStyle=`rgba(79,168,240,0.7)`;
+    } else {
+      pctx.fillStyle=`rgba(255,107,53,0.5)`;
+    }
+    pctx.fillRect(px,py,2,2);
+  }
+  // axis labels
+  pctx.fillStyle='rgba(90,112,152,0.8)'; pctx.font='8px Space Mono,monospace';
+  pctx.fillText('coherence →',4,ph-4);
+  pctx.fillText('↑ speed',4,10);
+  // phi_tol line
+  const lx=phi_tol*pw;
+  pctx.strokeStyle='rgba(0,229,192,0.4)'; pctx.lineWidth=0.5;
+  pctx.setLineDash([3,3]);
+  pctx.beginPath(); pctx.moveTo(lx,0); pctx.lineTo(lx,ph); pctx.stroke();
+  pctx.setLineDash([]);
+  pctx.fillStyle='rgba(0,229,192,0.6)'; pctx.fillText('φ',lx+2,10);
+}
+
+// ── SPARKLINES ──
+function drawSparkline(id, data, color){
+  const c=document.getElementById(id);
+  if(!c) return;
+  const cx=c.getContext('2d');
+  cx.clearRect(0,0,c.width,c.height);
+  if(data.length<2) return;
+  const max=Math.max(...data,0.001);
+  cx.strokeStyle=color; cx.lineWidth=1; cx.beginPath();
+  data.forEach((v,i)=>{
+    const x=i/(data.length-1)*c.width;
+    const y=c.height-(v/max)*c.height*0.9;
+    i===0?cx.moveTo(x,y):cx.lineTo(x,y);
+  });
+  cx.stroke();
+}
+
+// ── TELEMETRY UPDATE ──
+function updateTelemetry(){
+  const coherent=particles.filter(p=>p.coherence>phi_tol).length;
+  const cohPct=particles.length>0?(coherent/particles.length*100):0;
+  const avgCoh=particles.reduce((s,p)=>s+p.coherence,0)/(particles.length||1);
+  const energy=pressureNodes.reduce((s,nd)=>s+nd.amp,0)*rho_G*kappa;
+  const turbulence=Math.sqrt(particles.slice(0,100).reduce((s,p)=>s+p.vx*p.vx+p.vy*p.vy,0)/100);
+
+  function setTel(id,val){ document.getElementById(id).textContent=val; }
+  function setBar(id,pct){ document.getElementById(id).style.width=clamp(pct,0,100)+'%'; }
+
+  setTel('t-coh',cohPct.toFixed(0));
+  setBar('tb-coh',cohPct);
+  setTel('t-energy',energy.toFixed(2));
+  setBar('tb-energy',clamp(energy/50*100,0,100));
+  setTel('t-phase',avgCoh.toFixed(3));
+  setBar('tb-phase',avgCoh*100);
+  setTel('t-bnd',totalBndEvents);
+  setBar('tb-bnd',clamp(totalBndEvents/5000*100,0,100));
+  setTel('t-turb',turbulence.toFixed(3));
+  setBar('tb-turb',clamp(turbulence/2*100,0,100));
+
+  // topbar
+  setTel('ts-time',(t/60).toFixed(2));
+  setTel('ts-frame',frame);
+  setTel('ts-p',particles.length);
+  setTel('ts-c',cohPct.toFixed(0)+'%');
+
+  // labels
+  document.getElementById('lbl-phi').textContent=`φ_tol = ${phi_tol.toFixed(2)}`;
+  document.getElementById('lbl-kappa').textContent=`κ = ${kappa.toFixed(3)}`;
+  document.getElementById('lbl-rho').textContent=`ρG = ${rho_G.toFixed(2)}`;
+
+  // sparklines
+  function push(arr,v){ arr.push(v); if(arr.length>MAX_SPARK) arr.shift(); }
+  push(sparkData.coh,cohPct);
+  push(sparkData.energy,energy);
+  push(sparkData.phase,avgCoh*100);
+  push(sparkData.bnd,boundaryEvents);
+  push(sparkData.turb,turbulence*50);
+  drawSparkline('sp-coh',sparkData.coh,'rgba(61,143,255,0.9)');
+  drawSparkline('sp-energy',sparkData.energy,'rgba(0,229,192,0.9)');
+  drawSparkline('sp-phase',sparkData.phase,'rgba(255,107,53,0.9)');
+  drawSparkline('sp-bnd',sparkData.bnd,'rgba(199,125,255,0.9)');
+  drawSparkline('sp-turb',sparkData.turb,'rgba(255,64,96,0.9)');
+
+  // telemetry history for CSV
+  if(frame%30===0){
+    telemHistory.push({
+      frame, time:(t/60).toFixed(3), kappa:kappa.toFixed(4),
+      phi_tol:phi_tol.toFixed(4), rho_G:rho_G.toFixed(4), damping:damping.toFixed(4),
+      particles:particles.length, coherent_pct:cohPct.toFixed(2),
+      avg_coherence:avgCoh.toFixed(4), field_energy:energy.toFixed(4),
+      boundary_events:totalBndEvents, turbulence_index:turbulence.toFixed(4),
+      node_count:pressureNodes.length
+    });
+  }
+}
+
+// ── EVENT LOG ──
+function logEvent(type, msg){
+  const log=document.getElementById('event-log');
+  const ts=(t/60).toFixed(2);
+  const line=document.createElement('div');
+  line.className='log-line';
+  const cls=type==='warn'?'warn':'ev';
+  line.innerHTML=`<span class="ts">[${ts}s]</span> <span class="${cls}">${msg}</span>`;
+  log.appendChild(line);
+  log.scrollTop=log.scrollHeight;
+  if(log.children.length>120) log.removeChild(log.children[0]);
+}
+
+// ── LOOP ──
+let lastTelFrame=0;
+function loop(){
+  update();
+  render();
+  if(frame-lastTelFrame>=6){
+    updateTelemetry();
+    drawPhasePortrait();
+    lastTelFrame=frame;
+  }
+  requestAnimationFrame(loop);
+}
+
+// ── CONTROLS ──
+function bindSlider(sid,vid,key,decimals,onChange){
+  const sl=document.getElementById(sid);
+  const vl=document.getElementById(vid);
+  sl.addEventListener('input',()=>{
+    const v=parseFloat(sl.value);
+    if(key==='kappa') kappa=v;
+    else if(key==='phi') phi_tol=v;
+    else if(key==='rho') rho_G=v;
+    else if(key==='damp') damping=v;
+    else if(key==='nodes'){ nodeCount=v|0; initNodes(nodeCount); logEvent('param',`pressure nodes → ${nodeCount}`); }
+    else if(key==='parts'){ partTarget=v|0; initParticles(partTarget); logEvent('param',`particles → ${partTarget}`); }
+    vl.textContent=v.toFixed(decimals);
+    if(onChange) onChange(v);
+  });
+}
+bindSlider('s-kappa','v-kappa','kappa',3,v=>logEvent('param',`κ → ${v.toFixed(3)}`));
+bindSlider('s-phi','v-phi','phi',2,v=>logEvent('param',`φ_tol → ${v.toFixed(2)}`));
+bindSlider('s-rho','v-rho','rho',2,v=>logEvent('param',`ρG → ${v.toFixed(2)}`));
+bindSlider('s-damp','v-damp','damp',3);
+bindSlider('s-nodes','v-nodes','nodes',0);
+bindSlider('s-parts','v-parts','parts',0);
+
+function setViewBtn(active){
+  ['btn-both','btn-field','btn-parts'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById(active).classList.add('active');
+  document.getElementById('lbl-mode').textContent={
+    'btn-both':'PARTICLES + FIELD VIEW','btn-field':'FIELD ONLY','btn-parts':'PARTICLES ONLY'
+  }[active];
+}
+document.getElementById('btn-both').addEventListener('click',()=>{ viewMode='both'; setViewBtn('btn-both'); });
+document.getElementById('btn-field').addEventListener('click',()=>{ viewMode='field'; setViewBtn('btn-field'); });
+document.getElementById('btn-parts').addEventListener('click',()=>{ viewMode='parts'; setViewBtn('btn-parts'); });
+document.getElementById('btn-vectors').addEventListener('click',function(){
+  showVectors=!showVectors;
+  this.classList.toggle('active');
+});
+
+document.getElementById('btn-play').addEventListener('click',function(){
+  running=!running;
+  this.textContent=running?'⏸ Pause':'▶ Play';
+  this.classList.toggle('green',running);
+  logEvent('ctrl',running?'simulation resumed':'simulation paused');
+});
+document.getElementById('btn-reset').addEventListener('click',()=>{ init(); logEvent('ctrl','full reset'); });
+document.getElementById('btn-storm').addEventListener('click',()=>{
+  initNodes(nodeCount);
+  for(let i=0;i<120;i++) particles.push(makeParticle(rf(W()*0.25,W()*0.75),rf(H()*0.2,H()*0.65),1.0));
+  logEvent('ev','storm seeded — 120 high-water parcels injected');
+});
+
+// ── CSV EXPORT ──
+document.getElementById('btn-csv').addEventListener('click',()=>{
+  if(telemHistory.length===0){ alert('No telemetry data yet — wait a few seconds.'); return; }
+  const cols=Object.keys(telemHistory[0]);
+  const rows=telemHistory.map(r=>cols.map(k=>r[k]).join(','));
+  const csv=[cols.join(','),...rows].join('\n');
+  const blob=new Blob([csv],{type:'text/csv'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=`gpm_telemetry_${Date.now()}.csv`;
+  a.click(); URL.revokeObjectURL(url);
+  logEvent('ev','telemetry CSV exported — '+telemHistory.length+' records');
+});
+
+// resize phase canvas
+function resizePhase(){
+  phaseCanvas.width=phaseCanvas.clientWidth;
+}
+resizePhase();
+window.addEventListener('resize',resizePhase);
+
+// ── GO ──
+init();
+loop();
+</script>
+</body>
+</html>

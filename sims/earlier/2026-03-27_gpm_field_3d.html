@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPM Coherence Field — 3D Visualisation</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300;0,400;1,300&family=DM+Mono:wght@300;400&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #080b10;
+    --surface:  #0d1117;
+    --border:   rgba(255,255,255,0.07);
+    --text:     #c8d0dc;
+    --muted:    #5a6375;
+    --accent1:  #5DCAA5;
+    --accent2:  #378ADD;
+    --accent3:  #D85A30;
+    --gold:     #EF9F27;
+    --mono:     'DM Mono', monospace;
+    --serif:    'Crimson Pro', serif;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--serif);
+    font-weight: 300;
+    height: 100%;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ─────────────────────────────────────── */
+  header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    padding: 2rem 2.5rem 1.2rem;
+    border-bottom: 0.5px solid var(--border);
+  }
+  .title-block h1 {
+    font-family: var(--serif);
+    font-weight: 300;
+    font-size: 1.75rem;
+    letter-spacing: 0.01em;
+    color: #e8edf4;
+    line-height: 1.2;
+  }
+  .title-block h1 em { font-style: italic; color: var(--accent2); }
+  .title-block p {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+    margin-top: 0.35rem;
+    letter-spacing: 0.04em;
+  }
+  .equation {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.8;
+  }
+  .equation span { color: var(--gold); }
+
+  /* ── MAIN LAYOUT ────────────────────────────────── */
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    grid-template-rows: auto auto;
+    gap: 0;
+    height: calc(100vh - 90px);
+    min-height: 520px;
+  }
+
+  /* ── 3D CANVAS ─────────────────────────────────── */
+  .canvas-wrap {
+    grid-row: 1 / 3;
+    position: relative;
+    background: var(--bg);
+    border-right: 0.5px solid var(--border);
+  }
+  #c3d {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .canvas-label {
+    position: absolute;
+    bottom: 1rem;
+    left: 1.2rem;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    pointer-events: none;
+  }
+  .canvas-label b { color: var(--text); font-weight: 400; }
+
+  /* ── SIDE PANEL ─────────────────────────────────── */
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow-y: auto;
+  }
+
+  /* galaxy selector */
+  .galaxy-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    border-bottom: 0.5px solid var(--border);
+  }
+  .gtab {
+    padding: 0.75rem 0.5rem;
+    text-align: center;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 0.64rem;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    border-right: 0.5px solid var(--border);
+    transition: color 0.2s, background 0.2s;
+    user-select: none;
+  }
+  .gtab:last-child { border-right: none; }
+  .gtab .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+  .gtab.active { color: var(--text); background: rgba(255,255,255,0.03); }
+  .gtab .gname { display: block; font-size: 0.6rem; margin-top: 2px; }
+
+  /* stats */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    border-bottom: 0.5px solid var(--border);
+  }
+  .stat-cell {
+    padding: 0.85rem 1rem;
+    border-right: 0.5px solid var(--border);
+    border-bottom: 0.5px solid var(--border);
+  }
+  .stat-cell:nth-child(even) { border-right: none; }
+  .stat-cell:nth-last-child(-n+2) { border-bottom: none; }
+  .stat-l {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    color: var(--muted);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .stat-v {
+    font-family: var(--mono);
+    font-size: 1.1rem;
+    font-weight: 400;
+    color: #e8edf4;
+    margin-top: 0.2rem;
+  }
+  .stat-u { font-size: 0.6rem; color: var(--muted); }
+
+  /* profile chart */
+  .chart-section {
+    padding: 1rem;
+    border-bottom: 0.5px solid var(--border);
+    flex: 1;
+  }
+  .chart-title {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    margin-bottom: 0.6rem;
+    display: flex;
+    justify-content: space-between;
+  }
+  #profile-canvas {
+    display: block;
+    width: 100%;
+    border-radius: 3px;
+    background: rgba(255,255,255,0.015);
+  }
+  .legend {
+    display: flex;
+    gap: 1rem;
+    margin-top: 0.5rem;
+  }
+  .leg { font-family: var(--mono); font-size: 0.58rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .leg-line { width: 14px; height: 1.5px; display: inline-block; border-radius: 1px; }
+
+  /* controls */
+  .ctrl-section {
+    padding: 1rem;
+  }
+  .ctrl-title {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 0.55rem;
+  }
+  .ctrl-row label {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--muted);
+    min-width: 72px;
+  }
+  .ctrl-row input[type=range] {
+    flex: 1;
+    height: 2px;
+    -webkit-appearance: none;
+    background: var(--border);
+    border-radius: 1px;
+    outline: none;
+  }
+  .ctrl-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 11px; height: 11px;
+    border-radius: 50%;
+    background: var(--text);
+    cursor: pointer;
+  }
+  .ctrl-row span {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--text);
+    min-width: 28px;
+    text-align: right;
+  }
+
+  /* view buttons */
+  .view-btns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin-bottom: 0.75rem;
+  }
+  .vbtn {
+    padding: 0.35rem 0;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.04em;
+    border: 0.5px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+  .vbtn.active {
+    border-color: rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.04);
+    color: var(--text);
+  }
+
+  /* annotation overlay */
+  .annot {
+    position: absolute;
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: rgba(255,255,255,0.45);
+    pointer-events: none;
+  }
+
+  /* colorbar */
+  .colorbar-wrap {
+    position: absolute;
+    right: 1.2rem;
+    bottom: 2.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    pointer-events: none;
+  }
+  #colorbar-canvas { border-radius: 2px; }
+  .cb-labels {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 80px;
+    font-family: var(--mono);
+    font-size: 0.55rem;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  /* export btn */
+  .export-btn {
+    position: absolute;
+    top: 0.8rem;
+    right: 0.8rem;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    border: 0.5px solid var(--border);
+    background: rgba(8,11,16,0.8);
+    padding: 0.3rem 0.7rem;
+    border-radius: 3px;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .export-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
+
+  /* rotate hint */
+  .hint {
+    position: absolute;
+    top: 0.8rem;
+    left: 1.2rem;
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    color: var(--muted);
+    pointer-events: none;
+    opacity: 1;
+    transition: opacity 1s;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <h1>GPM Coherence Field — <em>P</em>(r, θ, t) = <em>A</em>(r)cos(mθ − ωt)</h1>
+    <p>GRAVITATIONAL PRESSURE MODEL · GROUND STATE SOLITON · ε* = −0.10926 · m = 1 · λ = 0.10</p>
+  </div>
+  <div class="equation">
+    <span>A″ + A′/r − m²A/r²</span> + (3λ/4)A³ + εA = 0<br>
+    <span>v²<sub>coh</sub>(r)</span> = V²<sub>f</sub> r²/(r + r<sub>c</sub>)² · [r = 0.976]<br>
+    <span>r<sub>c</sub></span> = V<sub>f</sub> / κ<sub>orb</sub> · κ<sub>orb</sub> = 54.2 km s⁻¹ kpc⁻¹
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- 3D canvas -->
+  <div class="canvas-wrap">
+    <canvas id="c3d"></canvas>
+    <div class="hint" id="hint">drag to rotate · scroll to zoom</div>
+    <div class="canvas-label">
+      <b id="lbl-view">coherence density</b> ρ<sub>coh</sub>(x,y) ∝ A²(r) · surface = 3D field · disc = projection
+    </div>
+    <div class="colorbar-wrap">
+      <canvas id="colorbar-canvas" width="12" height="80"></canvas>
+      <div class="cb-labels">
+        <span id="cb-hi">high</span>
+        <span></span>
+        <span id="cb-lo">0</span>
+      </div>
+    </div>
+    <button class="export-btn" id="btn-export">export PNG</button>
+  </div>
+
+  <!-- side panel -->
+  <div class="side">
+
+    <div class="galaxy-tabs" id="gtabs">
+      <div class="gtab active" data-idx="0">
+        <span class="dot" style="background:#5DCAA5"></span>compact
+        <span class="gname">NGC 7793 type</span>
+      </div>
+      <div class="gtab" data-idx="1">
+        <span class="dot" style="background:#378ADD"></span>typical
+        <span class="gname">NGC 2403 type</span>
+      </div>
+      <div class="gtab" data-idx="2">
+        <span class="dot" style="background:#D85A30"></span>extended
+        <span class="gname">LSB galaxy</span>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-cell"><div class="stat-l">V<sub>flat</sub></div><div class="stat-v" id="sv-vf">—</div></div>
+      <div class="stat-cell"><div class="stat-l">r<sub>c</sub></div><div class="stat-v" id="sv-rc">—</div></div>
+      <div class="stat-cell"><div class="stat-l">κ<sub>orb</sub></div><div class="stat-v" id="sv-kap">54.2 <span class="stat-u">km/s/kpc</span></div></div>
+      <div class="stat-cell"><div class="stat-l">ε*</div><div class="stat-v" id="sv-eps">−0.109</div></div>
+    </div>
+
+    <div class="chart-section">
+      <div class="chart-title">
+        <span>radial profiles</span>
+        <span id="chart-rmax">—</span>
+      </div>
+      <canvas id="profile-canvas" height="140"></canvas>
+      <div class="legend">
+        <div class="leg"><span class="leg-line" style="background:#5DCAA5"></span>A(r) amplitude</div>
+        <div class="leg"><span class="leg-line" style="background:#378ADD"></span>v<sub>coh</sub>(r)</div>
+        <div class="leg"><span class="leg-line" style="background:rgba(255,255,255,0.15);height:1px;border-top:1px dashed rgba(255,255,255,0.25)"></span>r<sub>c</sub></div>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-title">display</div>
+      <div class="view-btns" id="vbtns">
+        <button class="vbtn active" data-v="density">density ρ</button>
+        <button class="vbtn" data-v="amplitude">amplitude A</button>
+        <button class="vbtn" data-v="pressure">pressure P²</button>
+        <button class="vbtn" data-v="flux">flux |S_θ|</button>
+      </div>
+      <div class="ctrl-row">
+        <label>rotation ω</label>
+        <input type="range" id="sl-omega" min="0" max="30" value="8" step="1">
+        <span id="v-omega">8</span>
+      </div>
+      <div class="ctrl-row">
+        <label>height scale</label>
+        <input type="range" id="sl-hscale" min="1" max="20" value="8" step="1">
+        <span id="v-hscale">8</span>
+      </div>
+      <div class="ctrl-row">
+        <label>grid points</label>
+        <input type="range" id="sl-res" min="30" max="100" value="60" step="10">
+        <span id="v-res">60</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── EMBEDDED DATA ────────────────────────────────────────────
+const GPM_DATA = {"galaxies": [{"name": "compact", "label": "NGC 7793 type", "Vf": 109, "rc": 1.6, "color": "#5DCAA5", "r": [0.01, 0.074, 0.139, 0.203, 0.267, 0.332, 0.396, 0.461, 0.525, 0.589, 0.654, 0.718, 0.782, 0.847, 0.911, 0.975, 1.04, 1.104, 1.169, 1.233, 1.297, 1.362, 1.426, 1.49, 1.555, 1.619, 1.683, 1.748, 1.812, 1.877, 1.941, 2.005, 2.07, 2.134, 2.198, 2.263, 2.327, 2.391, 2.456, 2.52, 2.584, 2.649, 2.713, 2.778, 2.842, 2.906, 2.971, 3.035, 3.099, 3.164, 3.228, 3.292, 3.357, 3.421], "A": [0.01002, 0.0744, 0.13846, 0.20191, 0.26446, 0.32586, 0.38582, 0.4441, 0.50047, 0.55467, 0.60652, 0.65578, 0.7023, 0.74589, 0.7864, 0.82368, 0.85763, 0.88813, 0.91508, 0.93843, 0.95808, 0.97402, 0.98618, 0.99458, 0.99917, 1.0, 0.99705, 0.99037, 0.98, 0.96601, 0.94846, 0.92742, 0.90301, 0.87533, 0.84451, 0.81068, 0.774, 0.73462, 0.69275, 0.64854, 0.60223, 0.55403, 0.50415, 0.45285, 0.40036, 0.34695, 0.29286, 0.23837, 0.18374, 0.12924, 0.07514, 0.02169, 0.0, 0.0], "rho": [0.0001, 0.00554, 0.01917, 0.04077, 0.06994, 0.10618, 0.14886, 0.19723, 0.25047, 0.30766, 0.36787, 0.43005, 0.49323, 0.55635, 0.61842, 0.67845, 0.73553, 0.78877, 0.83738, 0.88064, 0.91792, 0.94872, 0.97256, 0.9892, 0.99835, 1.0, 0.9941, 0.98084, 0.96041, 0.93317, 0.89957, 0.86011, 0.81544, 0.7662, 0.71321, 0.6572, 0.59908, 0.53967, 0.4799, 0.42061, 0.36269, 0.30695, 0.25417, 0.20507, 0.16029, 0.12037, 0.08577, 0.05682, 0.03376, 0.0167, 0.00565, 0.00047, 0.0, 0.0], "v": [0.677, 4.841, 8.697, 12.277, 15.611, 18.722, 21.633, 24.362, 26.926, 29.338, 31.614, 33.762, 35.795, 37.721, 39.548, 41.283, 42.934, 44.507, 46.006, 47.437, 48.805, 50.113, 51.366, 52.566, 53.717, 54.823, 55.885, 56.906, 57.888, 58.835, 59.747, 60.626, 61.474, 62.294, 63.085, 63.85, 64.59, 65.306, 66.0, 66.671, 67.322, 67.954, 68.566, 69.161, 69.738, 70.299, 70.844, 71.374, 71.889, 72.39, 72.878, 73.353, 73.816, 74.267]}, {"name": "typical", "label": "NGC 2403 type", "Vf": 131, "rc": 2.8, "color": "#378ADD", "r": [0.01, 0.123, 0.235, 0.348, 0.461, 0.573, 0.686, 0.799, 0.911, 1.024, 1.137, 1.25, 1.362, 1.475, 1.588, 1.7, 1.813, 1.926, 2.038, 2.151, 2.264, 2.376, 2.489, 2.602, 2.714, 2.827, 2.94, 3.052, 3.165, 3.278, 3.391, 3.503, 3.616, 3.729, 3.841, 3.954, 4.067, 4.179, 4.292, 4.405, 4.517, 4.63, 4.743, 4.855, 4.968, 5.081, 5.193, 5.306, 5.419, 5.532, 5.644, 5.757, 5.87, 5.982], "A": [0.00572, 0.07015, 0.13426, 0.19778, 0.26043, 0.32193, 0.38202, 0.44044, 0.49695, 0.55133, 0.60334, 0.6528, 0.6995, 0.7433, 0.784, 0.82151, 0.85567, 0.88639, 0.91356, 0.93713, 0.95701, 0.97316, 0.98555, 0.99416, 0.99898, 1.0, 0.99727, 0.99078, 0.98062, 0.9668, 0.94944, 0.92857, 0.90433, 0.87681, 0.84613, 0.81244, 0.77588, 0.73663, 0.69484, 0.65074, 0.60451, 0.55637, 0.50655, 0.45529, 0.40283, 0.34943, 0.29535, 0.24085, 0.1862, 0.13167, 0.07752, 0.02402, 0.0, 0.0], "rho": [3e-05, 0.00492, 0.01803, 0.03912, 0.06782, 0.10364, 0.14594, 0.19399, 0.24696, 0.30396, 0.36402, 0.42615, 0.4893, 0.55249, 0.61466, 0.67488, 0.73216, 0.78568, 0.83459, 0.8782, 0.91586, 0.94704, 0.97132, 0.98835, 0.99796, 1.0, 0.99455, 0.98165, 0.96162, 0.93471, 0.90143, 0.86225, 0.81781, 0.76879, 0.71593, 0.66006, 0.60199, 0.54262, 0.48281, 0.42347, 0.36543, 0.30955, 0.25659, 0.20729, 0.16227, 0.1221, 0.08723, 0.05801, 0.03467, 0.01734, 0.00601, 0.00058, 0.0, 0.0], "v": [0.466, 5.499, 10.158, 14.484, 18.51, 22.268, 25.782, 29.077, 32.171, 35.084, 37.829, 40.422, 42.874, 45.197, 47.4, 49.494, 51.485, 53.381, 55.189, 56.914, 58.563, 60.14, 61.649, 63.096, 64.484, 65.816, 67.095, 68.326, 69.51, 70.65, 71.748, 72.808, 73.83, 74.816, 75.77, 76.691, 77.582, 78.445, 79.28, 80.089, 80.873, 81.633, 82.371, 83.086, 83.781, 84.457, 85.113, 85.751, 86.371, 86.975, 87.562, 88.134, 88.691, 89.234]}, {"name": "extended", "label": "LSB galaxy", "Vf": 180, "rc": 7.5, "color": "#D85A30", "r": [0.01, 0.312, 0.614, 0.916, 1.218, 1.52, 1.822, 2.124, 2.426, 2.728, 3.029, 3.331, 3.633, 3.935, 4.237, 4.539, 4.841, 5.143, 5.445, 5.747, 6.049, 6.351, 6.653, 6.955, 7.257, 7.559, 7.861, 8.163, 8.464, 8.766, 9.068, 9.37, 9.672, 9.974, 10.276, 10.578, 10.88, 11.182, 11.484, 11.786, 12.088, 12.39, 12.692, 12.994, 13.296, 13.598, 13.9, 14.201, 14.503, 14.805, 15.107, 15.409, 15.711, 16.013], "A": [0.0, 0.06659, 0.13075, 0.19434, 0.25706, 0.31865, 0.37884, 0.43738, 0.49401, 0.54852, 0.60068, 0.65029, 0.69716, 0.74111, 0.782, 0.81968, 0.85403, 0.88492, 0.91229, 0.93603, 0.9561, 0.97243, 0.98501, 0.9938, 0.9988, 1.0, 0.99743, 0.99112, 0.98111, 0.96747, 0.95024, 0.92954, 0.90542, 0.87804, 0.84747, 0.8139, 0.77745, 0.73829, 0.6966, 0.65257, 0.6064, 0.55832, 0.50855, 0.45732, 0.40489, 0.3515, 0.29742, 0.24292, 0.18825, 0.13369, 0.0795, 0.02596, 0.0, 0.0], "rho": [0.0, 0.00443, 0.0171, 0.03777, 0.06608, 0.10154, 0.14352, 0.1913, 0.24405, 0.30088, 0.36082, 0.42287, 0.48603, 0.54925, 0.61153, 0.67187, 0.72936, 0.78308, 0.83227, 0.87615, 0.91413, 0.94563, 0.97025, 0.98764, 0.99759, 1.0, 0.99487, 0.98233, 0.96258, 0.936, 0.90296, 0.86404, 0.81978, 0.77095, 0.71821, 0.66244, 0.60442, 0.54507, 0.48525, 0.42585, 0.36773, 0.31172, 0.25862, 0.20914, 0.16394, 0.12355, 0.08846, 0.05901, 0.03544, 0.01787, 0.00632, 0.00067, 0.0, 0.0], "v": [0.24, 7.188, 13.619, 19.588, 25.144, 30.328, 35.176, 39.72, 43.988, 48.003, 51.788, 55.362, 58.743, 61.945, 64.982, 67.866, 70.61, 73.222, 75.713, 78.09, 80.361, 82.533, 84.613, 86.605, 88.516, 90.351, 92.113, 93.807, 95.437, 97.007, 98.52, 99.978, 101.385, 102.743, 104.056, 105.324, 106.551, 107.738, 108.887, 110.001, 111.08, 112.126, 113.141, 114.126, 115.083, 116.012, 116.915, 117.792, 118.646, 119.476, 120.285, 121.072, 121.838, 122.585]}]};
+
+// ── THREE.JS SETUP ───────────────────────────────────────────
+const canvas = document.getElementById('c3d');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x080b10, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+camera.position.set(0, 3.5, 6.5);
+camera.lookAt(0, 0, 0);
+
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
+scene.add(ambientLight);
+const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.7);
+dirLight1.position.set(2, 4, 3);
+scene.add(dirLight1);
+const dirLight2 = new THREE.DirectionalLight(0x4488ff, 0.3);
+dirLight2.position.set(-3, 2, -2);
+scene.add(dirLight2);
+
+let surfaceMesh = null, discMesh = null, rcRing = null;
+let currentGalaxy = 0, viewMode = 'density', omega = 8, hscale = 8, res = 60;
+let animT = 0;
+
+// ── COLOUR MAP (deep blue → teal → gold → white) ────────────
+function fieldColour(t, galaxyColour) {
+  t = Math.max(0, Math.min(1, t));
+  const gc = new THREE.Color(galaxyColour);
+  const c0 = new THREE.Color(0x080b10);
+  const c1 = gc;
+  const c2 = new THREE.Color(0xEF9F27);
+  const c3 = new THREE.Color(0xffffff);
+  if (t < 0.5) return c0.clone().lerp(c1, t * 2);
+  if (t < 0.8) return c1.clone().lerp(c2, (t - 0.5) / 0.3);
+  return c2.clone().lerp(c3, (t - 0.8) / 0.2);
+}
+
+// ── INTERPOLATE FIELD ────────────────────────────────────────
+function getField(g, r_phys, mode) {
+  const rArr = g.r, src = mode === 'density' ? g.rho : mode === 'amplitude' ? g.A : g.rho;
+  if (r_phys <= rArr[0]) return src[0];
+  if (r_phys >= rArr[rArr.length - 1]) return 0;
+  let lo = 0, hi = rArr.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; rArr[m] <= r_phys ? lo = m : hi = m; }
+  const f = (r_phys - rArr[lo]) / (rArr[hi] - rArr[lo]);
+  return src[lo] * (1 - f) + src[hi] * f;
+}
+
+function getV(g, r_phys) {
+  const rArr = g.r, vArr = g.v;
+  if (r_phys <= rArr[0]) return vArr[0];
+  if (r_phys >= rArr[rArr.length - 1]) return vArr[vArr.length - 1];
+  let lo = 0, hi = rArr.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; rArr[m] <= r_phys ? lo = m : hi = m; }
+  const f = (r_phys - rArr[lo]) / (rArr[hi] - rArr[lo]);
+  return vArr[lo] * (1 - f) + vArr[hi] * f;
+}
+
+// ── BUILD 3D SCENE ───────────────────────────────────────────
+function buildScene() {
+  if (surfaceMesh) { scene.remove(surfaceMesh); surfaceMesh.geometry.dispose(); surfaceMesh.material.dispose(); }
+  if (discMesh) { scene.remove(discMesh); discMesh.geometry.dispose(); discMesh.material.dispose(); }
+  if (rcRing) { scene.remove(rcRing); rcRing.geometry.dispose(); rcRing.material.dispose(); }
+
+  const g = GPM_DATA.galaxies[currentGalaxy];
+  const rMax = g.r[g.r.length - 1];
+  const N = res;
+  const scaleXZ = 3.5 / rMax;
+  const hs = hscale / 100;
+
+  // ── 3D surface: ρ(x, y) raised as height field ──────────
+  const geo = new THREE.BufferGeometry();
+  const positions = [], colours = [], normals = [], uvs = [];
+  const indices = [];
+  const grid = [];
+
+  for (let i = 0; i <= N; i++) {
+    grid[i] = [];
+    for (let j = 0; j <= N; j++) {
+      const u = (i / N) * 2 - 1;
+      const v = (j / N) * 2 - 1;
+      const xw = u * rMax, zw = v * rMax;
+      const r = Math.sqrt(xw * xw + zw * zw);
+      const theta = Math.atan2(zw, xw);
+
+      let raw = getField(g, r, viewMode);
+      if (viewMode === 'flux') {
+        const A = getField(g, r, 'amplitude');
+        raw = A * A * 0.5 * Math.max(0, Math.sin(theta - animT * 0.02));
+        raw = Math.max(0, raw);
+      }
+      const h = raw * hs;
+      const col = fieldColour(raw, g.color);
+
+      const x = xw * scaleXZ, y = h, z = zw * scaleXZ;
+      grid[i][j] = positions.length / 3;
+      positions.push(x, y, z);
+      colours.push(col.r, col.g, col.b);
+      normals.push(0, 1, 0);
+      uvs.push(i / N, j / N);
+    }
+  }
+
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      const a = grid[i][j], b = grid[i + 1][j], c = grid[i + 1][j + 1], d = grid[i][j + 1];
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  // smooth normals
+  const pos = new Float32Array(positions);
+  const idxArr = new Uint32Array(indices);
+  const norm = new Float32Array(normals.length);
+  for (let f = 0; f < idxArr.length; f += 3) {
+    const a = idxArr[f] * 3, b = idxArr[f + 1] * 3, c = idxArr[f + 2] * 3;
+    const ax = pos[a], ay = pos[a+1], az = pos[a+2];
+    const bx = pos[b], by = pos[b+1], bz = pos[b+2];
+    const cx = pos[c], cy = pos[c+1], cz = pos[c+2];
+    const ex = bx-ax, ey = by-ay, ez = bz-az;
+    const fx = cx-ax, fy = cy-ay, fz = cz-az;
+    const nx = ey*fz-ez*fy, ny = ez*fx-ex*fz, nz = ex*fy-ey*fx;
+    for (const idx of [a, b, c]) { norm[idx]+=nx; norm[idx+1]+=ny; norm[idx+2]+=nz; }
+  }
+  for (let i = 0; i < norm.length; i += 3) {
+    const len = Math.sqrt(norm[i]*norm[i]+norm[i+1]*norm[i+1]+norm[i+2]*norm[i+2])||1;
+    norm[i]/=len; norm[i+1]/=len; norm[i+2]/=len;
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colours), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  geo.setIndex(new THREE.BufferAttribute(idxArr, 1));
+
+  const mat = new THREE.MeshPhongMaterial({
+    vertexColors: true, side: THREE.DoubleSide,
+    shininess: 40, specular: new THREE.Color(0x334455)
+  });
+  surfaceMesh = new THREE.Mesh(geo, mat);
+  scene.add(surfaceMesh);
+
+  // ── Flat disc at y=0 (projection/shadow) ────────────────
+  const discGeo = new THREE.BufferGeometry();
+  const dPos = [], dCol = [], dIdx = [];
+  for (let i = 0; i <= N; i++) {
+    for (let j = 0; j <= N; j++) {
+      const u = (i/N)*2-1, v = (j/N)*2-1;
+      const xw = u*rMax, zw = v*rMax;
+      const r = Math.sqrt(xw*xw+zw*zw);
+      const raw = getField(g, r, viewMode);
+      const col = fieldColour(raw * 0.5, g.color);
+      dPos.push(xw*scaleXZ, -0.001, zw*scaleXZ);
+      dCol.push(col.r*0.4, col.g*0.4, col.b*0.4);
+    }
+  }
+  for (let i=0;i<N;i++) for (let j=0;j<N;j++) {
+    const a=(i*(N+1)+j), b=a+1, c=a+(N+1)+1, d=a+(N+1);
+    dIdx.push(a,b,d,b,c,d);
+  }
+  discGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dPos), 3));
+  discGeo.setAttribute('color',    new THREE.BufferAttribute(new Float32Array(dCol), 3));
+  discGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(dIdx), 1));
+  discGeo.computeVertexNormals();
+  const discMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
+  discMesh = new THREE.Mesh(discGeo, discMat);
+  scene.add(discMesh);
+
+  // ── rc ring ──────────────────────────────────────────────
+  const rcPx = g.rc * scaleXZ;
+  const ringGeo = new THREE.RingGeometry(rcPx - 0.012, rcPx + 0.012, 80);
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(g.color), side: THREE.DoubleSide, transparent: true, opacity: 0.6 });
+  rcRing = new THREE.Mesh(ringGeo, ringMat);
+  rcRing.rotation.x = -Math.PI / 2;
+  rcRing.position.y = 0.002;
+  scene.add(rcRing);
+
+  updateStats();
+  drawProfile();
+  updateColorbar();
+}
+
+// ── ORBIT CONTROLS (manual) ──────────────────────────────────
+let isDragging = false, lastX = 0, lastY = 0;
+let spherical = { theta: 0.4, phi: 0.9, r: 6.5 };
+
+canvas.addEventListener('mousedown', e => { isDragging = true; lastX = e.clientX; lastY = e.clientY; document.getElementById('hint').style.opacity = '0'; });
+window.addEventListener('mouseup', () => { isDragging = false; });
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  spherical.theta -= (e.clientX - lastX) * 0.005;
+  spherical.phi = Math.max(0.1, Math.min(1.5, spherical.phi - (e.clientY - lastY) * 0.005));
+  lastX = e.clientX; lastY = e.clientY;
+  updateCamera();
+});
+canvas.addEventListener('wheel', e => {
+  spherical.r = Math.max(2, Math.min(14, spherical.r + e.deltaY * 0.01));
+  updateCamera();
+}, { passive: true });
+canvas.addEventListener('touchstart', e => { lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; });
+canvas.addEventListener('touchmove', e => {
+  spherical.theta -= (e.touches[0].clientX - lastX) * 0.005;
+  spherical.phi = Math.max(0.1, Math.min(1.5, spherical.phi - (e.touches[0].clientY - lastY) * 0.005));
+  lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+  updateCamera(); e.preventDefault();
+}, { passive: false });
+
+function updateCamera() {
+  camera.position.set(
+    spherical.r * Math.sin(spherical.phi) * Math.sin(spherical.theta),
+    spherical.r * Math.cos(spherical.phi),
+    spherical.r * Math.sin(spherical.phi) * Math.cos(spherical.theta)
+  );
+  camera.lookAt(0, 0.3, 0);
+}
+
+// ── PROFILE CANVAS ───────────────────────────────────────────
+function drawProfile() {
+  const pc = document.getElementById('profile-canvas');
+  const w = pc.width = pc.parentElement.clientWidth - 16;
+  const h = pc.height = 140;
+  const ctx = pc.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  const g = GPM_DATA.galaxies[currentGalaxy];
+  const pad = { l: 8, r: 8, t: 6, b: 20 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const rMax = g.r[g.r.length - 1];
+  const vMax = g.Vf * 1.1;
+  const rx = r => pad.l + (r / rMax) * pw;
+  const ry = v => pad.t + ph * (1 - v / vMax);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 0.5;
+  for (let v = 0; v <= vMax; v += 30) {
+    ctx.beginPath(); ctx.moveTo(pad.l, ry(v)); ctx.lineTo(pad.l + pw, ry(v)); ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(rx(g.rc), pad.t); ctx.lineTo(rx(g.rc), pad.t + ph);
+  ctx.strokeStyle = `${g.color}55`; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
+
+  ctx.beginPath();
+  g.r.forEach((r, i) => { i === 0 ? ctx.moveTo(rx(r), ry(g.A[i] * vMax * 0.45)) : ctx.lineTo(rx(r), ry(g.A[i] * vMax * 0.45)); });
+  ctx.strokeStyle = '#5DCAA5'; ctx.lineWidth = 1.5; ctx.stroke();
+
+  ctx.beginPath();
+  g.r.forEach((r, i) => { i === 0 ? ctx.moveTo(rx(r), ry(g.v[i])) : ctx.lineTo(rx(r), ry(g.v[i])); });
+  ctx.strokeStyle = '#378ADD'; ctx.lineWidth = 2; ctx.stroke();
+
+  ctx.beginPath(); ctx.moveTo(pad.l, ry(g.Vf)); ctx.lineTo(pad.l + pw, ry(g.Vf));
+  ctx.strokeStyle = 'rgba(239,159,39,0.3)'; ctx.lineWidth = 1; ctx.setLineDash([2, 4]); ctx.stroke(); ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.font = '9px DM Mono, monospace';
+  ctx.fillText('0', pad.l, h - 4);
+  ctx.fillText(`${rMax.toFixed(0)} kpc`, pad.l + pw - 24, h - 4);
+  ctx.fillText(`${g.Vf}`, pad.l + 2, ry(g.Vf) - 2);
+  document.getElementById('chart-rmax').textContent = `0 – ${rMax.toFixed(0)} kpc`;
+}
+
+// ── COLORBAR ─────────────────────────────────────────────────
+function updateColorbar() {
+  const cb = document.getElementById('colorbar-canvas');
+  const ctx = cb.getContext('2d');
+  const g = GPM_DATA.galaxies[currentGalaxy];
+  for (let y = 0; y < 80; y++) {
+    const t = 1 - y / 79;
+    const col = fieldColour(t, g.color);
+    ctx.fillStyle = `rgb(${Math.round(col.r*255)},${Math.round(col.g*255)},${Math.round(col.b*255)})`;
+    ctx.fillRect(0, y, 12, 1);
+  }
+  document.getElementById('cb-hi').textContent = viewMode === 'density' ? 'ρ_max' : viewMode === 'amplitude' ? 'A_max' : 'P²_max';
+}
+
+// ── STATS ────────────────────────────────────────────────────
+function updateStats() {
+  const g = GPM_DATA.galaxies[currentGalaxy];
+  document.getElementById('sv-vf').innerHTML = `${g.Vf} <span class="stat-u">km/s</span>`;
+  document.getElementById('sv-rc').innerHTML = `${g.rc} <span class="stat-u">kpc</span>`;
+}
+
+// ── ANIMATION WITH LIVE COLOUR UPDATE ───────────────────────
+let needsRebuild = false;
+function animate() {
+  requestAnimationFrame(animate);
+  animT++;
+  if (needsRebuild) { buildScene(); needsRebuild = false; }
+  if (omega > 0 && surfaceMesh) {
+    surfaceMesh.rotation.y = animT * omega * 0.0008;
+    discMesh.rotation.y = animT * omega * 0.0008;
+    rcRing.rotation.z = animT * omega * 0.0008;
+  }
+  renderer.render(scene, camera);
+}
+
+// ── RESIZE ───────────────────────────────────────────────────
+function resize() {
+  const wrap = canvas.parentElement;
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  drawProfile();
+}
+window.addEventListener('resize', resize);
+
+// ── CONTROLS ─────────────────────────────────────────────────
+document.getElementById('gtabs').onclick = e => {
+  const tab = e.target.closest('[data-idx]'); if (!tab) return;
+  document.querySelectorAll('.gtab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  currentGalaxy = +tab.dataset.idx;
+  needsRebuild = true;
+};
+
+document.getElementById('vbtns').onclick = e => {
+  const btn = e.target.closest('[data-v]'); if (!btn) return;
+  document.querySelectorAll('.vbtn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  viewMode = btn.dataset.v;
+  const labels = { density: 'coherence density', amplitude: 'amplitude A(r)', pressure: 'coherence pressure P²', flux: 'azimuthal flux |S_θ|' };
+  document.getElementById('lbl-view').textContent = labels[viewMode];
+  needsRebuild = true;
+};
+
+document.getElementById('sl-omega').oninput = e => { omega = +e.target.value; document.getElementById('v-omega').textContent = omega; };
+document.getElementById('sl-hscale').oninput = e => { hscale = +e.target.value; document.getElementById('v-hscale').textContent = hscale; needsRebuild = true; };
+document.getElementById('sl-res').oninput = e => { res = +e.target.value; document.getElementById('v-res').textContent = res; needsRebuild = true; };
+
+document.getElementById('btn-export').onclick = () => {
+  renderer.render(scene, camera);
+  const link = document.createElement('a');
+  link.download = `GPM_coherence_field_${GPM_DATA.galaxies[currentGalaxy].name}_${viewMode}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+};
+
+// ── INIT ─────────────────────────────────────────────────────
+resize();
+buildScene();
+animate();
+</script>
+</body>
+</html>

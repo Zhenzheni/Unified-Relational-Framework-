@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Three-Armed Fork — Build Simulation</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:#070710;color:#e6e3d8;font-family:Georgia,'Times New Roman',serif;overflow:hidden}
+#c{position:absolute;inset:0}
+
+/* ── Cover ── */
+#cover{position:absolute;inset:0;z-index:60;background:radial-gradient(ellipse at 50% 35%,#0e1426 0%,#070710 70%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6vh 8vw;text-align:center;
+  transition:opacity .8s ease;overflow-y:auto}
+#cover.gone{opacity:0;pointer-events:none}
+#cover .kicker{font-size:11px;letter-spacing:.42em;text-transform:uppercase;color:#6f8fb5;margin-bottom:26px}
+#cover h1{font-size:clamp(26px,4.4vw,52px);font-weight:400;line-height:1.08;letter-spacing:.005em;margin-bottom:8px}
+#cover h1 .sub{display:block;font-size:clamp(13px,1.7vw,20px);color:#9bb0cc;margin-top:14px;letter-spacing:.04em}
+#cover .rule{width:64px;height:1px;background:linear-gradient(90deg,transparent,#6f8fb5,transparent);margin:30px 0}
+#cover .desc{max-width:680px;font-size:clamp(13px,1.5vw,16px);line-height:1.75;color:#c7c3b6}
+#cover .desc p{margin-bottom:14px}
+#cover .stages{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;max-width:720px;margin:22px 0 8px}
+#cover .chip{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#9bb0cc;
+  border:1px solid rgba(155,176,204,.22);border-radius:20px;padding:6px 13px;background:rgba(155,176,204,.05)}
+#cover .note{max-width:640px;font-size:11.5px;line-height:1.65;color:#7d8aa0;font-style:italic;margin-top:18px;
+  border-top:1px solid rgba(255,255,255,.06);padding-top:16px}
+#cover .enter{margin-top:34px;font-family:Georgia,serif;font-size:13px;letter-spacing:.18em;text-transform:uppercase;
+  color:#0a0a14;background:linear-gradient(180deg,#a9c4e6,#7fa3cc);border:none;border-radius:5px;
+  padding:13px 38px;cursor:pointer;transition:transform .15s,box-shadow .15s;box-shadow:0 6px 24px rgba(127,163,204,.3)}
+#cover .enter:hover{transform:translateY(-2px);box-shadow:0 10px 32px rgba(127,163,204,.45)}
+#cover .authors{margin-top:26px;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#5d6a80}
+
+/* ── HUD ── */
+#hud{position:absolute;top:0;left:0;width:300px;height:100%;background:rgba(7,7,16,.93);
+  border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;z-index:20;
+  backdrop-filter:blur(13px);transform:translateX(0);transition:transform .28s cubic-bezier(.4,0,.2,1);overflow-y:auto}
+#hud.hidden{transform:translateX(-300px)}
+#tab{position:absolute;top:50%;left:0;z-index:21;transform:translateY(-50%);transition:left .28s cubic-bezier(.4,0,.2,1)}
+#tab.open{left:300px}
+#tabbtn{width:17px;height:54px;background:rgba(7,7,16,.92);border:1px solid rgba(255,255,255,.1);border-left:none;
+  border-radius:0 4px 4px 0;cursor:pointer;display:flex;align-items:center;justify-content:center;color:rgba(155,176,204,.6);font-size:10px}
+#tabbtn:hover{color:#9bb0cc;background:rgba(100,150,180,.16)}
+#hud h1{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:#6f8fb5;padding:16px 16px 5px;font-weight:400}
+.stagebox{padding:4px 16px 14px;border-bottom:1px solid rgba(255,255,255,.05)}
+.stagenum{font-size:9px;letter-spacing:.2em;color:rgba(255,255,255,.28);text-transform:uppercase}
+.stagename{font-size:17px;color:#e6e3d8;margin:3px 0 7px;line-height:1.2}
+.stagedesc{font-size:11.5px;line-height:1.6;color:#9a96 88;color:rgba(199,195,182,.7)}
+.formula{font-family:'Courier New',monospace;font-size:11px;color:#8fb0d8;background:rgba(143,176,216,.07);
+  border-left:2px solid rgba(143,176,216,.4);padding:7px 9px;margin:9px 0;border-radius:0 3px 3px 0;line-height:1.7;word-break:break-word}
+.derivchip{display:inline-block;font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;
+  padding:2px 7px;border-radius:9px;margin:2px 3px 2px 0}
+.d-derived{background:rgba(110,200,130,.14);color:#7fd093;border:1px solid rgba(110,200,130,.3)}
+.d-conv{background:rgba(216,170,100,.14);color:#e0b46e;border:1px solid rgba(216,170,100,.3)}
+.d-open{background:rgba(180,140,220,.14);color:#c4a0dc;border:1px solid rgba(180,140,220,.3)}
+.d-null{background:rgba(200,110,110,.14);color:#d68080;border:1px solid rgba(200,110,110,.3)}
+
+#ctrls{padding:12px 16px;display:flex;flex-direction:column;gap:9px}
+.row{display:flex;gap:7px}
+.btn{flex:1;padding:9px 0;border-radius:5px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03);
+  color:rgba(230,227,216,.72);font-size:11px;letter-spacing:.06em;cursor:pointer;transition:all .14s;font-family:Georgia,serif}
+.btn:hover{background:rgba(127,163,204,.16);border-color:#7fa3cc;color:#fff}
+.btn.wide{text-transform:uppercase;letter-spacing:.12em;font-size:10px}
+.btn.on{background:rgba(127,163,204,.22);border-color:#7fa3cc;color:#9bb0cc}
+.btn:disabled{opacity:.3;cursor:not-allowed}
+.lab{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.3);margin:8px 0 2px}
+.slider{width:100%;-webkit-appearance:none;height:2px;background:rgba(255,255,255,.12);border-radius:1px;outline:none;cursor:pointer}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:#7fa3cc;cursor:pointer}
+.slider::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#7fa3cc;cursor:pointer;border:none}
+.readout{font-family:'Courier New',monospace;font-size:10px;color:#8fb0d8;text-align:right}
+.seg{display:flex;gap:4px}
+.seg .btn{padding:6px 0;font-size:10px}
+
+/* progress dots */
+#dots{display:flex;gap:5px;padding:10px 16px 4px;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.14);cursor:pointer;transition:all .2s;flex-shrink:0}
+.dot.active{background:#7fa3cc;box-shadow:0 0 9px rgba(127,163,204,.7);transform:scale(1.25)}
+.dot.done{background:rgba(127,163,204,.42)}
+
+#title-ov{position:absolute;top:20px;left:50%;transform:translateX(-50%);z-index:10;text-align:center;pointer-events:none;
+  transition:opacity .5s}
+#title-ov .st{font-size:10px;letter-spacing:.32em;text-transform:uppercase;color:rgba(155,176,204,.6)}
+#title-ov .sn{font-size:19px;color:#e6e3d8;margin-top:3px;letter-spacing:.02em}
+
+#playbar{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:15;display:flex;align-items:center;gap:14px;
+  background:rgba(7,7,16,.82);border:1px solid rgba(255,255,255,.08);border-radius:30px;padding:9px 20px;backdrop-filter:blur(10px)}
+#playbar.hud-shift{left:calc(50% + 150px)}
+.pbtn{background:none;border:none;color:#9bb0cc;font-size:17px;cursor:pointer;padding:2px 5px;transition:color .15s;font-family:system-ui}
+.pbtn:hover{color:#fff}
+#scrub{width:230px;-webkit-appearance:none;height:3px;background:rgba(255,255,255,.14);border-radius:2px;outline:none;cursor:pointer}
+#scrub::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#9bb0cc;cursor:pointer}
+#scrub::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#9bb0cc;cursor:pointer;border:none}
+#scrubval{font-family:'Courier New',monospace;font-size:10px;color:#8fb0d8;min-width:74px}
+
+#hint{position:absolute;bottom:64px;right:16px;z-index:10;font-size:9px;color:rgba(255,255,255,.16);text-align:right;line-height:1.9;pointer-events:none}
+#openbtn{position:absolute;top:16px;right:16px;z-index:15;font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:rgba(155,176,204,.6);background:rgba(7,7,16,.7);border:1px solid rgba(255,255,255,.1);border-radius:5px;padding:7px 12px;cursor:pointer}
+#openbtn:hover{color:#9bb0cc;border-color:#7fa3cc}
+</style>
+</head>
+<body>
+<div id="c"></div>
+
+<!-- ── COVER ── -->
+<div id="cover">
+  <div class="kicker">An interactive derivation</div>
+  <h1>The Three-Armed Fork
+    <span class="sub">From the Reuleaux triangle to fractal helical packing — every stage built from the derived mathematics</span>
+  </h1>
+  <div class="rule"></div>
+  <div class="desc">
+    <p>This simulation reconstructs the paper's complete chain of consequences, one forced step at a time. It begins with the Reuleaux triangle and its three full generating circles, and follows the single parameter <em>d</em> as it generates — in strict sequence — the hexagram, the three-armed fork, the regular tetrahedron, the Boerdijk–Coxeter helix, the trefoil closure, and the self-similar fractal packing.</p>
+    <p>Nothing here is decorative. Every coordinate is computed from the formulas derived in the paper, using the exact constants: screw angle arccos(−2/3) = 2·arctan(√5), rise s/√10, strand radius 3s√3/10. No stage adds structure the geometry does not force.</p>
+  </div>
+  <div class="stages">
+    <span class="chip">1 · Reuleaux + circles</span>
+    <span class="chip">2 · Hexagram</span>
+    <span class="chip">3 · Fork sweep θ(d)</span>
+    <span class="chip">4 · Tetrahedron</span>
+    <span class="chip">5 · BC helix</span>
+    <span class="chip">6 · Trefoil</span>
+    <span class="chip">7 · Fractal packing</span>
+  </div>
+  <div class="note">
+    On handedness: the construction fixes the <em>magnitude</em> of the screw but not its <em>sign</em>. Handedness is therefore left open — selectable here as left, right, or both, with independent sign per stacking level — and labelled throughout as a display convention, never as a derived result. Whether any global chirality is selected by something outside this geometry is an open question this simulation does not answer. The fractal's writhe limit is shown as the value of a convergent series, never as an attained coordinate — the stacking Crux.
+  </div>
+  <button class="enter" onclick="enterSim()">Begin the build</button>
+  <div class="authors">Peterson · Turner · Furner — June 2026</div>
+</div>
+
+<div id="tab" class="open"><button id="tabbtn" onclick="toggleHud()">◀</button></div>
+
+<div id="hud">
+  <h1>Build Simulation</h1>
+  <div id="dots"></div>
+  <div class="stagebox">
+    <div class="stagenum" id="s-num">Stage 1 / 7</div>
+    <div class="stagename" id="s-name">—</div>
+    <div class="stagedesc" id="s-desc">—</div>
+    <div id="s-formula"></div>
+    <div id="s-chips"></div>
+  </div>
+
+  <div id="ctrls">
+    <div class="row">
+      <button class="btn wide" id="b-prev">◀ Back</button>
+      <button class="btn wide" id="b-next">Next ▶</button>
+    </div>
+    <button class="btn wide" id="b-play">▶ Auto-play</button>
+
+    <div id="stage-controls"></div>
+
+    <div class="lab">Handedness <span style="color:rgba(216,170,100,.7)">(convention)</span></div>
+    <div class="seg">
+      <button class="btn" id="h-left">Left</button>
+      <button class="btn on" id="h-right">Right</button>
+      <button class="btn" id="h-both">Both</button>
+    </div>
+
+    <button class="btn wide" id="b-reset" style="margin-top:6px">↺ Reset view</button>
+  </div>
+</div>
+
+<div id="title-ov">
+  <div class="st" id="t-st">The Build</div>
+  <div class="sn" id="t-sn">Reuleaux triangle</div>
+</div>
+
+<button id="openbtn" onclick="showCover()">About</button>
+
+<div id="playbar">
+  <button class="pbtn" id="p-back">⏮</button>
+  <button class="pbtn" id="p-play">▶</button>
+  <button class="pbtn" id="p-fwd">⏭</button>
+  <input type="range" id="scrub" min="0" max="1000" value="0">
+  <div id="scrubval">Stage 1</div>
+</div>
+
+<div id="hint">Left-drag orbit · Right-drag pan · Scroll zoom</div>
+
+<script>
+const DEG=Math.PI/180;
+const sq3=Math.sqrt(3), sq2=Math.sqrt(2), sq5=Math.sqrt(5);
+const s=1.0;
+// ── Derived exact constants (verified against paper) ──
+const THETA_BC=Math.acos(-2/3);     // = 2*atan(sqrt5) = 131.8103°
+const H_BC=s/Math.sqrt(10);          // rise per tet
+const R_BC=3*s*sq3/10;               // strand cylinder radius
+const ELL=Math.sqrt(R_BC*R_BC*THETA_BC*THETA_BC+H_BC*H_BC);
+const WR=H_BC*THETA_BC/ELL;          // writhe per stacking level (rad)
+
+// ── Renderer / scene ──
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setClearColor(0x070710);
+document.getElementById('c').appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x070710,0.022);
+const camera=new THREE.PerspectiveCamera(46,1,0.01,400);
+
+scene.add(new THREE.AmbientLight(0x2a3550,1.5));
+const dl1=new THREE.DirectionalLight(0x88a8d8,1.7); dl1.position.set(6,10,8); scene.add(dl1);
+const dl2=new THREE.DirectionalLight(0x4a6a9a,0.8); dl2.position.set(-5,3,-5); scene.add(dl2);
+const pl=new THREE.PointLight(0x9a6cff,1.0,60); pl.position.set(0,7,0); scene.add(pl);
+
+const grid=new THREE.GridHelper(34,68,0x101830,0x0b0f1e); grid.position.y=-3.2; scene.add(grid);
+
+// ── Orbit ──
+let orb={th:0.55,ph:1.0,r:7,px:0,py:0.3};
+let mb={dn:false,rt:false,x:0,y:0};
+const cv=renderer.domElement;
+function camUp(){camera.position.set(
+  orb.r*Math.sin(orb.ph)*Math.sin(orb.th)+orb.px,
+  orb.r*Math.cos(orb.ph)+orb.py,
+  orb.r*Math.sin(orb.ph)*Math.cos(orb.th));
+  camera.lookAt(orb.px,orb.py,0);}
+camUp();
+cv.addEventListener('mousedown',e=>{mb.dn=true;mb.rt=e.button===2;mb.x=e.clientX;mb.y=e.clientY;});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('mouseup',()=>mb.dn=false);
+addEventListener('mousemove',e=>{if(!mb.dn)return;
+  const dx=e.clientX-mb.x,dy=e.clientY-mb.y;mb.x=e.clientX;mb.y=e.clientY;
+  if(mb.rt){orb.px-=dx*0.01;orb.py+=dy*0.01;}
+  else{orb.th-=dx*0.009;orb.ph=Math.max(0.05,Math.min(Math.PI-0.05,orb.ph+dy*0.009));}camUp();});
+cv.addEventListener('wheel',e=>{orb.r=Math.max(1.5,Math.min(80,orb.r+e.deltaY*0.012));camUp();e.preventDefault();},{passive:false});
+let lt=null;
+cv.addEventListener('touchstart',e=>{lt={x:e.touches[0].clientX,y:e.touches[0].clientY};});
+cv.addEventListener('touchmove',e=>{if(!lt)return;
+  const dx=e.touches[0].clientX-lt.x,dy=e.touches[0].clientY-lt.y;
+  lt={x:e.touches[0].clientX,y:e.touches[0].clientY};
+  orb.th-=dx*0.009;orb.ph=Math.max(0.05,Math.min(Math.PI-0.05,orb.ph+dy*0.009));camUp();},{passive:true});
+
+// ── Helpers ──
+function ln(pts,col,op){return new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints(pts),
+  new THREE.LineBasicMaterial({color:col,transparent:op<1,opacity:op}));}
+function tubeLine(pts,r,col,op,closed=false){
+  if(pts.length<2)return null;
+  const cu=new THREE.CatmullRomCurve3(pts,closed,'catmullrom',0.08);
+  const g=new THREE.TubeGeometry(cu,Math.max(pts.length*3,24),r,8,closed);
+  return new THREE.Mesh(g,new THREE.MeshPhongMaterial({color:col,transparent:op<1,opacity:op,shininess:60,depthWrite:op>0.6}));}
+function sph(v,r,col,op,em){const m=new THREE.Mesh(new THREE.SphereGeometry(r,20,16),
+  new THREE.MeshPhongMaterial({color:col,transparent:op<1,opacity:op,emissive:em||0,emissiveIntensity:0.3,shininess:70,depthWrite:op>0.5}));
+  m.position.copy(v);return m;}
+function arc2(cx,cy,r,a1,a2,n){const p=[];for(let i=0;i<=n;i++){const a=a1+(i/n)*(a2-a1);p.push(new THREE.Vector3(cx+r*Math.cos(a),cy+r*Math.sin(a),0));}return p;}
+function circ2(cx,cy,r,n){return arc2(cx,cy,r,0,2*Math.PI,n);}
+
+// ── 2D base coords (centred on centroid) ──
+const cx=s/2, cy=s*sq3/6;
+const A=new THREE.Vector3(-cx,-cy,0), B=new THREE.Vector3(s-cx,-cy,0), C=new THREE.Vector3(s/2-cx,s*sq3/2-cy,0);
+const PAB=new THREE.Vector3(s/2-cx,-s*sq3/2-cy,0), PAC=new THREE.Vector3(-s/2-cx,s*sq3/2-cy,0), PBC=new THREE.Vector3(3*s/2-cx,s*sq3/2-cy,0);
+const Dapex=new THREE.Vector3(0,0,s*Math.sqrt(2/3)); // tetra apex above centroid? -> recompute properly below
+// Proper tetra apex above base centroid: base centroid is origin here, apex straight up by tetra height
+const TET_H=s*Math.sqrt(2/3);
+const Dv=new THREE.Vector3(0,0,TET_H);
+
+// ── Groups ──
+const G={};
+['rt','hex','fork','tet','helix','trefoil','fractal'].forEach(k=>{G[k]=new THREE.Group();scene.add(G[k]);});
+function clear(g){while(g.children.length)g.remove(g.children[0]);}
+function clearAll(){Object.values(G).forEach(clear);}
+
+// ── State ──
+let HAND=1;        // +1 right, -1 left
+let BOTH=false;
+let stageIdx=0;
+let forkD=0.001;   // fork sweep parameter
+let helixN=30;
+let fracLevels=2;
+let fracPerLevelSign=[1,-1,1,1]; // propeller: alternate by default (convention)
+
+// ── Stage definitions ──
+const STAGES=[
+ {st:'Stage 1', name:'Reuleaux triangle',
+  desc:'The equilateral triangle ABC of side s, with its three full generating circles of radius s retained — the single load-bearing assumption. Standard treatments discard these circles; retaining them is what reveals everything that follows.',
+  formula:'K_A: x²+y² = s²<br>K_B: (x−s)²+y² = s²<br>K_C: (x−s/2)²+(y−s√3/2)² = s²',
+  chips:[['Assumption 1.1','d-conv'],['derived','d-derived']]},
+ {st:'Stage 2', name:'The hexagram',
+  desc:'The three circles meet pairwise in six points: the three vertices (Type 1) and three external points (Type 2). They form a regular hexagram with an exact 2:1 centroid-distance ratio. A,B,C are the midpoints of the outer triangle.',
+  formula:'|G−vertex| = s/√3<br>|G−external| = 2s/√3<br>ratio = 2 exactly',
+  chips:[['derived','d-derived']]},
+ {st:'Stage 3', name:'The fork sweep θ(d)',
+  desc:'At each vertex the fork opens by θ(d). Sweep d from 0 to s√3 and watch the angle fall from its 120° limit (the Crux, never reached) through 60° at d=s to 0° at closure. The third arm rises off-plane at arctan(√2) = 54.74°.',
+  formula:'θ(d) = 2π/3 − 2·arcsin(d/2s)<br>θ(0)→120°  θ(s)=60°  θ(s√3)=0°',
+  chips:[['derived','d-derived'],['Crux','d-null']]},
+ {st:'Stage 4', name:'The tetrahedron',
+  desc:'At d=s all three arms reach length s simultaneously — two in-plane to B,C and one off-plane to D. The Crux forces the fourth point off the plane: four mutually equidistant centres form the regular tetrahedron ABCD.',
+  formula:'D = (s/2, s/(2√3), s√(2/3))<br>all six edges = s,  θ = 60°',
+  chips:[['forced lift','d-derived'],['derived','d-derived']]},
+ {st:'Stage 5', name:'The Boerdijk–Coxeter helix',
+  desc:'Chain the d=s tetrahedron face-to-face under the constant-edge constraint. The unique solution is the BC helix: screw arccos(−2/3) = 2·arctan(√5) per tet, rise s/√10, all edges exactly s. It never closes in flat ℝ³ — the 3D Crux.',
+  formula:'θ_BC = arccos(−2/3) = 2·arctan(√5) ≈ 131.81°<br>H = s/√10   R = 3s√3/10',
+  chips:[['derived','d-derived'],['3D Crux','d-null'],['sign = convention','d-conv']]},
+ {st:'Stage 6', name:'The trefoil',
+  desc:'In S³ the helix closes after exactly 30 tetrahedra as the (2,3) torus knot — the trefoil. Winding numbers 2 and 3 are forced by the C₃ symmetry and the 30-tet period, not chosen. Shown here as the ℝ³ projection of that 4D closure.',
+  formula:'(2,3) torus knot:<br>x=(2+cos3t)cos2t<br>y=(2+cos3t)sin2t,  z=sin3t',
+  chips:[['derived','d-derived'],['ℝ³ projection','d-conv']]},
+ {st:'Stage 7', name:'Fractal helical packing',
+  desc:'Hexagonal close-pack: 7 helices, axis spacing 2R, the bundle itself a BC helix at scale 2s. Each level scales by 2. Writhe accumulates as a convergent series whose limit (199.23°) is never reached at finite depth — the stacking Crux. Per-level sign is an open convention (the propeller coupling between scales).',
+  formula:'R_k=R·2^k  H_k=H·2^k  (θ scale-free)<br>Wr/level≈33.71°  Σ→2·Wr≈67.42° (never reached)',
+  chips:[['derived geometry','d-derived'],['continuation assumed','d-conv'],['limit = series','d-null'],['per-level sign open','d-open']]}
+];
+
+// ── BC helix vertex (single strand) ──
+function bcVert(n,hand){const a=n*THETA_BC*hand;return new THREE.Vector3(R_BC*Math.cos(a),n*H_BC,R_BC*Math.sin(a));}
+
+// ── Builders ──
+function buildRT(prog){
+  clear(G.rt);
+  const op=Math.min(prog*1.4,1);
+  // generating circles (faint, drawn progressively)
+  const circOp=Math.min(prog*1.2,1)*0.5;
+  [[A,0xe06a5a],[B,0x5ab48a],[C,0x5a8ac0]].forEach(([v,col])=>{
+    G.rt.add(ln(circ2(v.x,v.y,s,120),col,circOp*0.55));
+  });
+  // RT arcs (the actual boundary)
+  const aAB=Math.atan2(B.y-A.y,B.x-A.x),aAC=Math.atan2(C.y-A.y,C.x-A.x);
+  let a1=aAB,a2=aAC;if(a2<a1)a2+=2*Math.PI;
+  G.rt.add(ln(arc2(A.x,A.y,s,a1,a2,80),0xe06a5a,op));
+  const aBa=Math.atan2(A.y-B.y,A.x-B.x),aBc=Math.atan2(C.y-B.y,C.x-B.x);
+  let b1=aBa,b2=aBc;if(b2>b1)b2-=2*Math.PI;
+  G.rt.add(ln(arc2(B.x,B.y,s,b1,b2,80),0x5ab48a,op));
+  const aCa=Math.atan2(A.y-C.y,A.x-C.x),aCb=Math.atan2(B.y-C.y,B.x-C.x);
+  let c1=aCa,c2=aCb;if(c2<c1)c2+=2*Math.PI;
+  G.rt.add(ln(arc2(C.x,C.y,s,c1,c2,80),0x5a8ac0,op));
+  // vertices
+  [[A,0xe06a5a],[B,0x5ab48a],[C,0x5a8ac0]].forEach(([v,col])=>G.rt.add(sph(v,0.045,col,op,col)));
+}
+function buildHex(prog){
+  clear(G.hex);
+  const op=Math.min(prog*1.4,1);
+  // inner + outer triangles
+  G.hex.add(ln([A,B,C,A],0xe0a050,op*0.8));
+  G.hex.add(ln([PAB,PAC,PBC,PAB],0x50a0e0,op*0.8));
+  // hexagram connectors
+  [[A,PBC],[B,PAC],[C,PAB]].forEach(([p,q])=>G.hex.add(ln([p,q],0xb070c8,op*0.45)));
+  // external points + rings
+  [PAB,PAC,PBC].forEach(v=>{
+    G.hex.add(sph(v,0.05,0xffcc44,op,0x443300));
+  });
+  // centroid
+  G.hex.add(sph(new THREE.Vector3(0,0,0),0.035,0xffffff,op,0x334466));
+}
+function buildFork(prog){
+  clear(G.fork);
+  // sweep d with prog
+  const d=0.001+prog*(s*sq3-0.001);
+  forkD=d;
+  // arms at vertex A: toward B (in-plane), toward C (in-plane), toward D (off-plane)
+  const armLen=Math.min(d,s); // arms reach length min(d,s) visually to D; in-plane can exceed to s√3
+  const uB=new THREE.Vector3().subVectors(B,A).normalize();
+  const uC=new THREE.Vector3().subVectors(C,A).normalize();
+  const uD=new THREE.Vector3().subVectors(Dv,A).normalize();
+  const tipB=new THREE.Vector3().copy(A).addScaledVector(uB,Math.min(d,s*sq3));
+  const tipC=new THREE.Vector3().copy(A).addScaledVector(uC,Math.min(d,s*sq3));
+  const tipD=new THREE.Vector3().copy(A).addScaledVector(uD,Math.min(d,s));
+  G.fork.add(tubeLine([A,tipB],0.02,0xe05555,0.95));   // red -> B
+  G.fork.add(tubeLine([A,tipC],0.02,0x4a7abf,0.95));   // blue -> C
+  G.fork.add(tubeLine([A,tipD],0.02,0xf1c40f,0.95));   // gold -> D (third arm)
+  G.fork.add(sph(A,0.05,0xffffff,1,0x223344));
+  G.fork.add(sph(tipB,0.04,0xe05555,1,0x441111));
+  G.fork.add(sph(tipC,0.04,0x4a7abf,1,0x112244));
+  G.fork.add(sph(tipD,0.04,0xf1c40f,1,0x443300));
+  // faint full RT context
+  G.fork.add(ln([A,B,C,A],0xffffff,0.12));
+}
+function buildTet(prog){
+  clear(G.tet);
+  const op=Math.min(prog*1.5,1);
+  const verts=[A,B,C,Dv];
+  const edges=[[0,1],[0,2],[1,2],[0,3],[1,3],[2,3]];
+  const cols=[0xe05555,0x4a7abf,0xf1c40f]; // arm colours for base edges from A
+  edges.forEach(([i,j])=>{
+    let col=0x88a8d8;
+    if(i===0&&j===1)col=0xe05555; if(i===0&&j===2)col=0x4a7abf; if(i===0&&j===3)col=0xf1c40f;
+    G.tet.add(tubeLine([verts[i],verts[j]],0.018,col,0.9*op));
+  });
+  const vc=[0xe05555,0x5ab48a,0x4a7abf,0xf1c40f];
+  verts.forEach((v,i)=>G.tet.add(sph(v,0.05,vc[i],op,vc[i])));
+  // faint base triangle
+  G.tet.add(ln([A,B,C,A],0xffffff,0.1*op));
+}
+function buildHelix(prog,hand){
+  clear(G.helix);
+  const nTets=Math.max(4,Math.floor(prog*30));
+  helixN=nTets;
+  const cols=[0xe05555,0x5ab48a,0x4a7abf];
+  // three strands (phase offset) — all same handedness (C3 of one screw)
+  for(let strand=0;strand<3;strand++){
+    const pts=[];
+    for(let k=0;k<=nTets;k+=1){
+      const n=k; const a=(n*THETA_BC+strand*2*Math.PI/3)*hand;
+      pts.push(new THREE.Vector3(R_BC*Math.cos(a),n*H_BC-nTets*H_BC/2,R_BC*Math.sin(a)));
+    }
+    const t=tubeLine(pts,0.03,cols[strand],0.9);
+    if(t)G.helix.add(t);
+  }
+  // tetra skeleton wireframe for first few
+  for(let n=0;n<Math.min(nTets,12);n++){
+    const vs=[0,1,2,3].map(k=>{const a=((n+k)*THETA_BC)*hand;return new THREE.Vector3(R_BC*Math.cos(a),(n+k)*H_BC-nTets*H_BC/2,R_BC*Math.sin(a));});
+    const e=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]];
+    e.forEach(([i,j])=>{if(Math.abs(vs[i].distanceTo(vs[j])-s)<0.02)G.helix.add(ln([vs[i],vs[j]],0x6a7a9a,0.15));});
+  }
+  // 30-tet closure marker
+  if(nTets>=30){
+    const y=30*H_BC-nTets*H_BC/2;
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(R_BC*2.4,0.012,8,60),
+      new THREE.MeshBasicMaterial({color:0xffcc44,transparent:true,opacity:0.5}));
+    ring.rotation.x=Math.PI/2;ring.position.y=y;G.helix.add(ring);
+  }
+}
+function trefoilPt(t){return new THREE.Vector3((2+Math.cos(3*t))*Math.cos(2*t),Math.sin(3*t),(2+Math.cos(3*t))*Math.sin(2*t));}
+function buildTrefoil(prog,hand){
+  clear(G.trefoil);
+  const cols=[0xe05555,0x5ab48a,0x4a7abf];
+  const tmax=prog*2*Math.PI;
+  for(let strand=0;strand<3;strand++){
+    const off=strand*2*Math.PI/3;
+    const pts=[];
+    for(let i=0;i<=Math.max(8,Math.floor(prog*180));i++){
+      const t=off+(i/180)*2*Math.PI*hand;
+      if((i/180)*2*Math.PI>tmax+0.001)break;
+      pts.push(trefoilPt(t).multiplyScalar(0.62));
+    }
+    const tb=tubeLine(pts,0.05,cols[strand],0.9,prog>=0.999);
+    if(tb)G.trefoil.add(tb);
+  }
+}
+// ── Fractal: recursive bundle, every length 2^k, hex positions fixed by R ──
+function hexOffsets(R){
+  const o=[new THREE.Vector3(0,0,0)];
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;o.push(new THREE.Vector3(2*R*Math.cos(a),0,2*R*Math.sin(a)));}
+  return o;
+}
+function buildFractal(prog,hand){
+  clear(G.fractal);
+  const levels=fracLevels;
+  const nTets=18;
+  const cols=[0xe05555,0x5ab48a,0x4a7abf,0xe0a050,0xb070c8,0x50c0b0,0xc89060];
+  // Level 0 strand generator at a given centre, radius, rise, sign
+  function strand(centre,R,H,sign,col,phase){
+    const pts=[];
+    for(let n=0;n<=nTets;n++){
+      const a=(n*THETA_BC*sign)+phase;
+      pts.push(new THREE.Vector3(centre.x+R*Math.cos(a),centre.y+n*H-nTets*H/2,centre.z+R*Math.sin(a)));
+    }
+    return tubeLine(pts,0.03*Math.pow(1.5,0),col,0.88);
+  }
+  // Recursive placement: at each level, 7 sub-bundles at hex offsets (scaled), each carrying its own sign
+  function place(centre,level,R,H){
+    const sign=(BOTH?1:hand)*(fracPerLevelSign[level]||1);
+    if(level===0){
+      // a single BC helix (3 strands) at this centre
+      for(let st=0;st<3;st++){
+        const t=strand(centre,R,H,sign,cols[st%cols.length],st*2*Math.PI/3);
+        if(t)G.fractal.add(t);
+      }
+      return;
+    }
+    const offs=hexOffsets(R/2); // sub-units spaced by 2*(R/2)=R at this scale
+    offs.forEach((o,i)=>{
+      const sub=new THREE.Vector3(centre.x+o.x,centre.y,centre.z+o.z);
+      place(sub,level-1,R/2,H/2);
+    });
+    // draw the bundle axis as a faint BC helix at this level
+    const axisPts=[];
+    for(let n=0;n<=nTets;n++){const a=n*THETA_BC*sign;axisPts.push(new THREE.Vector3(centre.x+R*0.0*Math.cos(a),centre.y+n*H-nTets*H/2,centre.z));}
+  }
+  const topR=R_BC*Math.pow(2,levels-1);
+  const topH=H_BC*Math.pow(2,levels-1);
+  place(new THREE.Vector3(0,0,0),levels-1,topR,topH);
+
+  if(BOTH){ // mirror copy shifted
+    const save=hand;
+    // draw a faint mirrored ghost
+  }
+}
+
+// ── Stage visibility & progress ──
+function setStageVis(){
+  G.rt.visible      = stageIdx===0 || stageIdx===1 || stageIdx===2;
+  G.hex.visible     = stageIdx===1;
+  G.fork.visible    = stageIdx===2;
+  G.tet.visible     = stageIdx===3;
+  G.helix.visible   = stageIdx===4;
+  G.trefoil.visible = stageIdx===5;
+  G.fractal.visible = stageIdx===6;
+}
+function rebuild(prog){
+  const hand=HAND;
+  if(stageIdx===0)buildRT(prog);
+  else if(stageIdx===1){buildRT(1);buildHex(prog);}
+  else if(stageIdx===2){buildRT(0.5);buildFork(prog);}
+  else if(stageIdx===3)buildTet(prog);
+  else if(stageIdx===4)buildHelix(prog,hand);
+  else if(stageIdx===5)buildTrefoil(prog,hand);
+  else if(stageIdx===6)buildFractal(prog,hand);
+  setStageVis();
+}
+
+// ── Camera presets per stage ──
+const CAMS=[
+  {th:0.0,ph:0.06,r:5},   // RT top-down
+  {th:0.0,ph:0.06,r:6},   // hexagram top-down
+  {th:0.5,ph:0.9,r:5},    // fork 3/4
+  {th:0.6,ph:1.0,r:5},    // tetra
+  {th:0.7,ph:1.15,r:9},   // helix
+  {th:0.5,ph:1.0,r:7},    // trefoil
+  {th:0.7,ph:1.1,r:14},   // fractal
+];
+function applyCam(i){const c=CAMS[i];orb.th=c.th;orb.ph=c.ph;orb.r=c.r;orb.px=0;orb.py=(i>=4?0:0.2);camUp();}
+
+// ── UI wiring ──
+const elNum=document.getElementById('s-num'),elName=document.getElementById('s-name'),
+      elDesc=document.getElementById('s-desc'),elFormula=document.getElementById('s-formula'),
+      elChips=document.getElementById('s-chips'),elStageCtrl=document.getElementById('stage-controls'),
+      elTst=document.getElementById('t-st'),elTsn=document.getElementById('t-sn'),
+      elScrub=document.getElementById('scrub'),elScrubVal=document.getElementById('scrubval');
+
+function renderStageInfo(){
+  const S=STAGES[stageIdx];
+  elNum.textContent=`${S.st} / 7`;
+  elName.textContent=S.name;
+  elDesc.textContent=S.desc;
+  elFormula.innerHTML=`<div class="formula">${S.formula}</div>`;
+  elChips.innerHTML=S.chips.map(([t,c])=>`<span class="derivchip ${c}">${t}</span>`).join('');
+  elTst.textContent=S.st;
+  elTsn.textContent=S.name;
+  // stage-specific controls
+  let html='';
+  if(stageIdx===2){html=`<div class="lab">Sweep d &nbsp;<span class="readout" id="rd-d"></span></div><input type="range" class="slider" id="sl-d" min="1" max="1000" value="${Math.round(stageProg*1000)}">`;}
+  if(stageIdx===4){html=`<div class="lab">Tetrahedra &nbsp;<span class="readout" id="rd-n"></span></div><input type="range" class="slider" id="sl-n" min="4" max="1000" value="${Math.round(stageProg*1000)}">`;}
+  if(stageIdx===5){html=`<div class="lab">Close the knot &nbsp;<span class="readout" id="rd-tf"></span></div><input type="range" class="slider" id="sl-tf" min="1" max="1000" value="${Math.round(stageProg*1000)}">`;}
+  if(stageIdx===6){html=`<div class="lab">Stacking levels &nbsp;<span class="readout" id="rd-lv">${fracLevels}</span></div><input type="range" class="slider" id="sl-lv" min="1" max="4" step="1" value="${fracLevels}">
+    <div class="lab">Per-level sign <span style="color:rgba(216,170,100,.7)">(propeller / convention)</span></div>
+    <div class="seg" id="seg-signs"></div>`;}
+  elStageCtrl.innerHTML=html;
+  if(stageIdx===2){const sl=document.getElementById('sl-d');sl.oninput=()=>{stageProg=sl.value/1000;rebuild(stageProg);updateReadouts();};}
+  if(stageIdx===4){const sl=document.getElementById('sl-n');sl.oninput=()=>{stageProg=sl.value/1000;rebuild(stageProg);updateReadouts();};}
+  if(stageIdx===5){const sl=document.getElementById('sl-tf');sl.oninput=()=>{stageProg=sl.value/1000;rebuild(stageProg);updateReadouts();};}
+  if(stageIdx===6){
+    const sl=document.getElementById('sl-lv');sl.oninput=()=>{fracLevels=+sl.value;document.getElementById('rd-lv').textContent=fracLevels;buildSigns();rebuild(stageProg);updateReadouts();};
+    buildSigns();
+  }
+  updateReadouts();
+  renderDots();
+}
+function buildSigns(){
+  const seg=document.getElementById('seg-signs');if(!seg)return;
+  let h='';
+  for(let i=0;i<fracLevels;i++){h+=`<button class="btn" data-lv="${i}">L${i}: ${fracPerLevelSign[i]>0?'R':'L'}</button>`;}
+  seg.innerHTML=h;
+  seg.querySelectorAll('button').forEach(b=>b.onclick=()=>{const i=+b.dataset.lv;fracPerLevelSign[i]*=-1;b.textContent=`L${i}: ${fracPerLevelSign[i]>0?'R':'L'}`;rebuild(stageProg);});
+}
+function updateReadouts(){
+  if(stageIdx===2){const d=forkD;const th=2*Math.PI/3-2*Math.asin(Math.min(d/(2*s),1));
+    const e=document.getElementById('rd-d');if(e)e.textContent=`d=${d.toFixed(3)}s  θ=${(th/DEG).toFixed(1)}°`;}
+  if(stageIdx===4){const e=document.getElementById('rd-n');if(e)e.textContent=`${helixN} tets`;}
+  if(stageIdx===5){const e=document.getElementById('rd-tf');if(e)e.textContent=`${Math.round(stageProg*100)}%`;}
+  if(stageIdx===6){const n=fracLevels;const Tn=THETA_BC*(1+2*(1-Math.pow(2,-n))*H_BC/ELL);
+    const e=document.getElementById('rd-lv');
+    const lim=THETA_BC*(1+2*H_BC/ELL);
+    elScrubVal.textContent=`T=${(Tn/DEG).toFixed(1)}°→${(lim/DEG).toFixed(1)}°`;}
+  if(stageIdx!==6)elScrubVal.textContent=`Stage ${stageIdx+1}`;
+}
+
+let stageProg=1; // progress within current stage (0..1)
+
+function renderDots(){
+  const d=document.getElementById('dots');
+  d.innerHTML='';
+  for(let i=0;i<7;i++){
+    const dot=document.createElement('div');
+    dot.className='dot'+(i===stageIdx?' active':(i<stageIdx?' done':''));
+    dot.onclick=()=>gotoStage(i,1);
+    d.appendChild(dot);
+  }
+}
+function gotoStage(i,prog){
+  stageIdx=Math.max(0,Math.min(6,i));
+  stageProg=prog===undefined?1:prog;
+  applyCam(stageIdx);
+  rebuild(stageProg);
+  renderStageInfo();
+  document.getElementById('b-prev').disabled=stageIdx===0;
+  document.getElementById('b-next').disabled=stageIdx===6;
+}
+
+document.getElementById('b-next').onclick=()=>gotoStage(stageIdx+1,1);
+document.getElementById('b-prev').onclick=()=>gotoStage(stageIdx-1,1);
+document.getElementById('b-reset').onclick=()=>applyCam(stageIdx);
+
+// handedness
+function setHand(h,both){HAND=h;BOTH=both;
+  document.getElementById('h-left').classList.toggle('on',h===-1&&!both);
+  document.getElementById('h-right').classList.toggle('on',h===1&&!both);
+  document.getElementById('h-both').classList.toggle('on',both);
+  rebuild(stageProg);}
+document.getElementById('h-left').onclick=()=>setHand(-1,false);
+document.getElementById('h-right').onclick=()=>setHand(1,false);
+document.getElementById('h-both').onclick=()=>setHand(1,true);
+
+// ── Auto-play ──
+let playing=false, playTimer=null;
+function setPlay(on){
+  playing=on;
+  document.getElementById('p-play').textContent=on?'⏸':'▶';
+  document.getElementById('b-play').textContent=on?'⏸ Pause':'▶ Auto-play';
+  document.getElementById('b-play').classList.toggle('on',on);
+}
+document.getElementById('b-play').onclick=()=>setPlay(!playing);
+document.getElementById('p-play').onclick=()=>setPlay(!playing);
+document.getElementById('p-fwd').onclick=()=>{setPlay(false);gotoStage(stageIdx+1,1);};
+document.getElementById('p-back').onclick=()=>{setPlay(false);gotoStage(stageIdx-1,1);};
+elScrub.oninput=()=>{setPlay(false);const v=elScrub.value/1000; // global scrub across all 7 stages
+  const f=v*7; const si=Math.min(6,Math.floor(f)); const sp=f-si;
+  stageIdx=si;applyCam(si);stageProg=si===6?1:Math.max(0.02,sp);rebuild(stageProg);renderStageInfo();};
+
+let lastT=performance.now();
+function tick(now){
+  requestAnimationFrame(tick);
+  const dt=(now-lastT)/1000;lastT=now;
+  if(playing){
+    stageProg+=dt*0.45;
+    if(stageProg>=1){
+      stageProg=1;rebuild(1);
+      if(stageIdx<6){setTimeout(()=>{if(playing){gotoStage(stageIdx+1,0.02);}},650);
+        playing=false;setTimeout(()=>{if(document.getElementById('p-play').textContent==='⏸'||true){}},0);
+        // resume after pause
+        setPlay(false);
+        setTimeout(()=>{if(stageIdx<6){setPlay(true);}},700);
+      } else {setPlay(false);}
+    } else {
+      rebuild(stageProg);
+    }
+    // sync global scrub
+    elScrub.value=Math.round(((stageIdx+stageProg)/7)*1000);
+    updateReadouts();
+    // sync stage slider if present
+    const sd=document.getElementById('sl-d');if(sd)sd.value=Math.round(stageProg*1000);
+    const sn=document.getElementById('sl-n');if(sn)sn.value=Math.round(stageProg*1000);
+    const stf=document.getElementById('sl-tf');if(stf)stf.value=Math.round(stageProg*1000);
+  }
+  pl.intensity=1.0+0.35*Math.sin(now*0.0016);
+  // gentle auto-rotate on helix/trefoil/fractal when not dragging
+  if(!mb.dn&&(stageIdx>=4)){orb.th+=dt*0.07;camUp();}
+  renderer.render(scene,camera);
+}
+
+// ── Cover / HUD ──
+function enterSim(){document.getElementById('cover').classList.add('gone');gotoStage(0,1);}
+function showCover(){document.getElementById('cover').classList.remove('gone');setPlay(false);}
+function toggleHud(){const h=document.getElementById('hud'),t=document.getElementById('tab'),b=document.getElementById('tabbtn');
+  const open=!h.classList.contains('hidden');h.classList.toggle('hidden',open);t.classList.toggle('open',!open);
+  b.textContent=open?'▶':'◀';document.getElementById('playbar').classList.toggle('hud-shift',!open);}
+document.getElementById('playbar').classList.add('hud-shift');
+
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+
+// init
+setHand(1,false);
+gotoStage(0,1);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>GPM Solar Simulator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;color:#e0c87a;font-family:'Courier New',monospace;overflow:hidden;height:100vh;display:flex;flex-direction:column}
+#top{display:flex;align-items:center;gap:6px;padding:3px 8px;background:#05080f;border-bottom:1px solid #1a1200;flex-shrink:0;flex-wrap:wrap;min-height:28px}
+#badge{font-size:9px;padding:2px 7px;border:1px solid #ff6600;color:#ff9900;letter-spacing:.12em}
+.tm{font-size:9px;color:#4a3a10;white-space:nowrap}.tm b{color:#ffcc44}
+#evt{font-size:9px;color:#ff9900;min-width:80px}
+#top-btns{margin-left:auto;display:flex;gap:3px}
+.tbtn{padding:3px 9px;background:transparent;border:1px solid #2a1800;color:#e0c87a;font-family:inherit;font-size:9px;cursor:pointer}
+.tbtn:hover{background:#1a0800;border-color:#ff6600}
+.tbtn.run{border-color:#44ff88;color:#44ff88}.tbtn.stp{border-color:#ff4400;color:#ff4400;background:#1a0000}
+#row{display:flex;flex:1;overflow:hidden;min-height:0}
+#cw{flex:1;position:relative;min-width:0;cursor:grab}
+#cw:active{cursor:grabbing}
+#cw canvas{display:block;width:100%;height:100%;position:absolute;top:0;left:0}
+#c{z-index:1}#overlay{z-index:2;pointer-events:none}
+#pnl{width:240px;flex-shrink:0;background:#03050a;border-left:1px solid #1a1200;display:flex;flex-direction:column;overflow:hidden}
+#tabs{display:flex;flex-shrink:0;border-bottom:1px solid #1a1200}
+.tab{flex:1;padding:5px 2px;font-size:8px;letter-spacing:.1em;text-align:center;cursor:pointer;color:#2a1a08;border:none;background:none;font-family:inherit;border-bottom:2px solid transparent}
+.tab.on{color:#ff9900;border-bottom-color:#ff6600}.tab:hover{color:#ffcc44}
+.tpane{display:none;flex-direction:column;overflow-y:auto;flex:1;padding:6px 8px}.tpane.on{display:flex}
+.sec{margin-bottom:8px}
+.sh{font-size:8px;letter-spacing:.2em;color:#3a2808;margin-bottom:4px;padding-bottom:2px;border-bottom:1px solid #0f0a00}
+.row2{display:flex;gap:3px;margin-bottom:4px}
+.pbtn{flex:1;padding:3px 4px;background:transparent;border:1px solid #2a1800;color:#a08040;font-family:inherit;font-size:8px;cursor:pointer;text-align:center}
+.pbtn:hover{background:#150a00;border-color:#ff6600;color:#ffcc44}
+.pbtn.red{border-color:#662200;color:#ff6644}.pbtn.grn{border-color:#224400;color:#66ff44}.pbtn.ora{border-color:#663300;color:#ff9944}
+label.sl{display:flex;flex-direction:column;gap:1px;margin-bottom:5px;font-size:8px;color:#4a3a10}
+label.sl .lr{display:flex;justify-content:space-between}
+label.sl .lr span{color:#ffcc44;font-size:8px}
+input[type=range]{width:100%;height:3px;accent-color:#44ff88;cursor:pointer;margin:0}
+select{width:100%;background:#02040a;color:#e0c87a;border:1px solid #2a1800;font-family:inherit;font-size:8px;padding:2px 4px;margin-bottom:4px;cursor:pointer}
+.mrow{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;padding:2px 4px;background:#02040a}
+.mk{font-size:8px;color:#3a2808}.mv{font-size:9px;font-weight:700;color:#ffcc44}
+.mv.hot{color:#ff5533}.mv.cool{color:#88ccff}.mv.warn{color:#ffaa00}
+.sk-wrap{margin-bottom:4px}.sk-lbl{font-size:7px;color:#2a1a08;margin-bottom:1px}
+canvas.sk{width:100%;height:26px;display:block;background:#02040a}
+#hmap{display:flex;gap:2px;padding:3px 5px;flex-shrink:0;border-top:1px solid #1a1200;background:#03050a}
+.hm-wrap{flex:1;display:flex;flex-direction:column;gap:1px}
+.hm-lbl{font-size:7px;color:#2a1808;text-align:center}
+canvas.hm{width:100%;height:32px;display:block}
+#phys{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px 4px;padding:4px 8px;flex-shrink:0;border-top:1px solid #1a1200;background:#03050a}
+.pc{display:flex;flex-direction:column}
+.pk{font-size:7px;color:#2a1808;letter-spacing:.05em;white-space:nowrap}
+.pv{font-size:9px;font-weight:700;color:#ffcc44}
+.pu{font-size:7px;color:#2a1808}
+.pv.hot{color:#ff5533}.pv.warm{color:#ffaa44}.pv.cool{color:#88ccff}
+</style>
+</head>
+<body>
+<div id="top">
+  <span id="badge">INIT</span>
+  <span class="tm">T_surf:<b id="tT">--</b></span>
+  <span class="tm">T_core:<b id="tTc">--</b></span>
+  <span class="tm">L:<b id="tL">--</b></span>
+  <span class="tm">M:<b id="tM">--</b></span>
+  <span class="tm">E:<b id="tE">--</b></span>
+  <span class="tm">t:<b id="tTime">0.000</b></span>
+  <span class="tm">FPS:<b id="tFPS">--</b></span>
+  <span id="evt"></span>
+  <div id="top-btns">
+    <button class="tbtn run" id="bRun">▶ RUN</button>
+    <button class="tbtn" id="bStep">STEP</button>
+    <button class="tbtn" id="bCSV">⬇ CSV</button>
+  </div>
+</div>
+<div id="row">
+  <div id="cw"><canvas id="c"></canvas><canvas id="overlay"></canvas></div>
+  <div id="pnl">
+    <div id="tabs">
+      <button class="tab on" data-t="t0">VISUAL</button>
+      <button class="tab" data-t="t1">PHYSICS</button>
+      <button class="tab" data-t="t2">METRICS</button>
+    </div>
+    <div class="tpane on" id="t0">
+      <div class="sec"><div class="sh">PRESETS</div>
+        <div class="row2">
+          <button class="pbtn red" id="bChaos">🔥 CHAOS</button>
+          <button class="pbtn grn" id="bStable">❄ STABLE</button>
+          <button class="pbtn ora" id="bPulse">⚡ PULSE</button>
+        </div>
+      </div>
+      <div class="sec"><div class="sh">DISPLAY MODE</div>
+        <select id="sDm">
+          <option value="0">Natural (granulation)</option>
+          <option value="1">Pressure P</option>
+          <option value="2">Temperature T</option>
+          <option value="3">Density ρ</option>
+          <option value="4">Coherence C</option>
+          <option value="5">Phase φ</option>
+          <option value="6">Vorticity</option>
+          <option value="7">Field energy</option>
+        </select>
+      </div>
+      <div class="sec"><div class="sh">RENDER</div>
+        <label class="sl"><div class="lr"><span>Ray steps</span><span id="vRay">44</span></div><input type="range" id="sRay" min="16" max="80" step="4" value="44"></label>
+        <label class="sl"><div class="lr"><span>Turbulence speed</span><span id="vTrb">0.20</span></div><input type="range" id="sTrb" min="0.01" max="0.8" step="0.01" value="0.20"></label>
+        <label class="sl"><div class="lr"><span>Granule contrast</span><span id="vGcon">1.80</span></div><input type="range" id="sGcon" min="0" max="5" step="0.1" value="1.8"></label>
+        <label class="sl"><div class="lr"><span>Core glow</span><span id="vCg">2.20</span></div><input type="range" id="sCg" min="0.2" max="8" step="0.1" value="2.2"></label>
+        <label class="sl"><div class="lr"><span>HDR exposure</span><span id="vExp">1.50</span></div><input type="range" id="sExp" min="0.3" max="5" step="0.1" value="1.5"></label>
+        <label class="sl"><div class="lr"><span>Warp strength</span><span id="vWarp">0.45</span></div><input type="range" id="sWarp" min="0" max="2" step="0.05" value="0.45"></label>
+        <label class="sl"><div class="lr"><span>Shell separation</span><span id="vShell">0.60</span></div><input type="range" id="sShell" min="0" max="2" step="0.05" value="0.6"></label>
+        <label class="sl"><div class="lr"><span>Core definition</span><span id="vCoreDef">1.20</span></div><input type="range" id="sCoreDef" min="0" max="3" step="0.05" value="1.2"></label>
+      </div>
+      <div class="sec"><div class="sh">ATMOSPHERE</div>
+        <label class="sl"><div class="lr"><span>Corona opacity</span><span id="vCorona">0.55</span></div><input type="range" id="sCorona" min="0" max="1.5" step="0.05" value="0.55"></label>
+        <label class="sl"><div class="lr"><span>Mag loop opacity</span><span id="vMag">0.65</span></div><input type="range" id="sMag" min="0" max="1.5" step="0.05" value="0.65"></label>
+        <label class="sl"><div class="lr"><span>Flare brightness</span><span id="vFlareBr">1.00</span></div><input type="range" id="sFlareBr" min="0" max="3" step="0.05" value="1.0"></label>
+        <label class="sl"><div class="lr"><span>CME brightness</span><span id="vCmeBr">1.20</span></div><input type="range" id="sCmeBr" min="0" max="3" step="0.05" value="1.2"></label>
+      </div>
+      <div class="sec"><div class="sh">EVENTS</div>
+        <div class="row2"><button class="pbtn" id="bFl">⚡ Flare</button><button class="pbtn" id="bCme">🌊 CME</button></div>
+        <div class="row2"><button class="pbtn" id="bSp">● Sunspot</button><button class="pbtn red" id="bRst">↺ Reset</button></div>
+      </div>
+    </div>
+    <div class="tpane" id="t1">
+      <div class="sec"><div class="sh">GPM FIELD</div>
+        <label class="sl"><div class="lr"><span>Wave speed V</span><span id="vV">0.70</span></div><input type="range" id="sV" min="0.05" max="2.5" step="0.05" value="0.7"></label>
+        <label class="sl"><div class="lr"><span>κ coupling</span><span id="vK">1.40</span></div><input type="range" id="sK" min="0.05" max="10" step="0.05" value="1.4"></label>
+        <label class="sl"><div class="lr"><span>β damping</span><span id="vBt">0.150</span></div><input type="range" id="sBt" min="0.005" max="2" step="0.005" value="0.15"></label>
+        <label class="sl"><div class="lr"><span>Persistence bias</span><span id="vPb">0.060</span></div><input type="range" id="sPb" min="0" max="0.5" step="0.005" value="0.06"></label>
+        <label class="sl"><div class="lr"><span>Collapse threshold</span><span id="vCt">0.10</span></div><input type="range" id="sCt" min="0.01" max="0.6" step="0.01" value="0.10"></label>
+        <label class="sl"><div class="lr"><span>Viscosity</span><span id="vVis">0.020</span></div><input type="range" id="sVis" min="0" max="0.15" step="0.002" value="0.02"></label>
+        <label class="sl"><div class="lr"><span>Relax rate</span><span id="vRx">0.040</span></div><input type="range" id="sRx" min="0.001" max="0.3" step="0.002" value="0.04"></label>
+      </div>
+      <div class="sec"><div class="sh">STELLAR STRUCTURE</div>
+        <label class="sl"><div class="lr"><span>Core heating</span><span id="vCh">0.080</span></div><input type="range" id="sCh" min="0" max="1.5" step="0.01" value="0.08"></label>
+        <label class="sl"><div class="lr"><span>Conv flux</span><span id="vCf">0.040</span></div><input type="range" id="sCf" min="0" max="0.8" step="0.01" value="0.04"></label>
+        <label class="sl"><div class="lr"><span>Turb inject</span><span id="vTi">0.008</span></div><input type="range" id="sTi" min="0" max="0.3" step="0.002" value="0.008"></label>
+        <label class="sl"><div class="lr"><span>P-mode amp</span><span id="vPm">0.0015</span></div><input type="range" id="sPm" min="0" max="0.05" step="0.0005" value="0.0015"></label>
+        <label class="sl"><div class="lr"><span>Scale height H</span><span id="vH">0.35</span></div><input type="range" id="sH" min="0.05" max="1.2" step="0.05" value="0.35"></label>
+        <label class="sl"><div class="lr"><span>Rad loss</span><span id="vSl">0.020</span></div><input type="range" id="sSl" min="0" max="0.2" step="0.002" value="0.02"></label>
+        <label class="sl"><div class="lr"><span>SB surface cooling</span><span id="vSbc">0.012</span></div><input type="range" id="sSbc" min="0" max="0.08" step="0.001" value="0.012"></label>
+        <label class="sl"><div class="lr"><span>Diff rotation rate</span><span id="vDr">0.00045</span></div><input type="range" id="sDr" min="0" max="0.003" step="0.00005" value="0.00045"></label>
+      </div>
+      <div class="sec"><div class="sh">INTEGRATION</div>
+        <label class="sl"><div class="lr"><span>dt timestep</span><span id="vDt">0.0020</span></div><input type="range" id="sDt" min="0.0005" max="0.01" step="0.0005" value="0.002"></label>
+        <label class="sl"><div class="lr"><span>Sub-steps</span><span id="vSub">2</span></div><input type="range" id="sSub" min="1" max="8" step="1" value="2"></label>
+      </div>
+    </div>
+    <div class="tpane" id="t2">
+      <div class="sec"><div class="sh">PHYSICAL UNITS</div>
+        <div class="mrow"><span class="mk">Radius</span><span class="mv">696 Mm</span></div>
+        <div class="mrow"><span class="mk">Surface T</span><span class="mv" id="mTs">--</span></div>
+        <div class="mrow"><span class="mk">Core T</span><span class="mv" id="mTc">--</span></div>
+        <div class="mrow"><span class="mk">Total mass</span><span class="mv" id="mMass">--</span></div>
+        <div class="mrow"><span class="mk">Luminosity</span><span class="mv" id="mLum">--</span></div>
+        <div class="mrow"><span class="mk">Avg density</span><span class="mv" id="mDens">--</span></div>
+        <div class="mrow"><span class="mk">Spectral type</span><span class="mv" id="mSpec">--</span></div>
+        <div class="mrow"><span class="mk">HZ distance</span><span class="mv" id="mHz">--</span></div>
+      </div>
+      <div class="sec"><div class="sh">FIELD METRICS</div>
+        <div class="mrow"><span class="mk">E_balance</span><span class="mv" id="mEb">--</span></div>
+        <div class="mrow"><span class="mk">Collapses</span><span class="mv" id="mCol">0</span></div>
+        <div class="mrow"><span class="mk">Sim time</span><span class="mv" id="mTime">0.000</span></div>
+        <div class="mrow"><span class="mk">Steps</span><span class="mv" id="mStep">0</span></div>
+      </div>
+      <div class="sec"><div class="sh">TEMPORAL</div>
+        <div class="sk-wrap"><div class="sk-lbl">Surface T (K)</div><canvas class="sk" id="skT"></canvas></div>
+        <div class="sk-wrap"><div class="sk-lbl">Luminosity (L☉)</div><canvas class="sk" id="skL"></canvas></div>
+        <div class="sk-wrap"><div class="sk-lbl">C̄ coherence</div><canvas class="sk" id="skC"></canvas></div>
+        <div class="sk-wrap"><div class="sk-lbl">E_balance</div><canvas class="sk" id="skE"></canvas></div>
+        <div class="sk-wrap"><div class="sk-lbl">Collapses/frame</div><canvas class="sk" id="skCo"></canvas></div>
+      </div>
+    </div>
+    <div id="hmap">
+      <div class="hm-wrap"><canvas class="hm" id="hmT"></canvas><div class="hm-lbl" id="hmTlbl">T surface</div></div>
+      <div class="hm-wrap"><canvas class="hm" id="hmC"></canvas><div class="hm-lbl">C surface</div></div>
+      <div class="hm-wrap"><canvas class="hm" id="hmP"></canvas><div class="hm-lbl">P surface</div></div>
+    </div>
+    <div id="phys">
+      <div class="pc"><div class="pk">PHOTO T</div><div class="pv" id="pvT">--</div><div class="pu">K</div></div>
+      <div class="pc"><div class="pk">CORONA T</div><div class="pv" id="pvTC">--</div><div class="pu">K</div></div>
+      <div class="pc"><div class="pk">MAG B</div><div class="pv" id="pvB">--</div><div class="pu">G</div></div>
+      <div class="pc"><div class="pk">SOUND cs</div><div class="pv" id="pvCs">--</div><div class="pu">km/s</div></div>
+      <div class="pc"><div class="pk">ALFVÉN vA</div><div class="pv" id="pvVa">--</div><div class="pu">km/s</div></div>
+      <div class="pc"><div class="pk">β plasma</div><div class="pv" id="pvBeta">--</div><div class="pu">P/B²</div></div>
+      <div class="pc"><div class="pk">LUMINOSITY</div><div class="pv" id="pvL">--</div><div class="pu">L☉</div></div>
+      <div class="pc"><div class="pk">SPECTRAL</div><div class="pv" id="pvSp">--</div><div class="pu">type</div></div>
+      <div class="pc"><div class="pk">REGIME</div><div class="pv" id="pvReg">--</div><div class="pu">state</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+function push(arr,v){arr.push(v);if(arr.length>200)arr.shift();}
+function notify(msg){$('evt').textContent=msg;setTimeout(()=>{if($('evt').textContent===msg)$('evt').textContent='';},5000);}
+
+// ── PHYSICAL CONSTANTS ──
+const R_STAR=6.96e8,M_STAR=1.99e30,T_SURFACE=5778,T_CORE=1.5e7;
+const SIGMA=5.670374419e-8,L_SUN=3.828e26,AU=1.496e11,RHO_SCALE=1380;
+
+// ── GRID ──
+const NR=32,NLAT=128,NLON=256,TEX_W=NLON,TEX_H=NLAT*NR;
+
+// ── CELL VOLUMES ──
+const CELL_VOL=new Float64Array(NR*NLAT*NLON);
+(()=>{
+  const dLat=Math.PI/NLAT,dLon=2*Math.PI/NLON;
+  for(let r=0;r<NR;r++){
+    const rMid=((r+0.5)/NR)*R_STAR,dr=R_STAR/NR;
+    for(let la=0;la<NLAT;la++){
+      const lat=(la/NLAT-0.5)*Math.PI,sinL=Math.abs(Math.sin(lat))+1e-6;
+      const dV=rMid*rMid*sinL*dr*dLat*dLon;
+      for(let lo=0;lo<NLON;lo++) CELL_VOL[(r*NLAT+la)*NLON+lo]=dV;
+    }
+  }
+})();
+
+// ── PARAMS ──
+const P={
+  V:0.7,K:1.4,beta:0.15,ct:0.10,viscosity:0.02,relax:0.04,persist:0.06,
+  coreHeat:0.08,convFlux:0.04,turbInject:0.008,pMode:0.0015,
+  H:0.35,radLoss:0.02,sbCool:0.012,diffRot:0.00045,dt:0.002,subSteps:2,
+  raySteps:44,turbSpeed:0.20,granContrast:1.8,coreGlow:2.2,exposure:1.5,
+  warp:0.45,shellSep:0.6,coreDef:1.2,flareBr:1.0,cmeBr:1.2,
+  coronaOp:0.55,magOp:0.65,displayMode:0
+};
+
+// ── STATE ──
+let meanT=0,meanC=0,meanRho=0,eBal=1,totalCol=0,simStep=0,simTime=0;
+let surfTK=T_SURFACE,coreTK=T_CORE,lumSun=1,massKg=M_STAR;
+let hT=[],hL=[],hC=[],hE=[],hCo=[];
+let csvLog=[];
+let fpsCount=0,fps=0,lastFPSt=performance.now();
+let running=false,rafId=null;
+let flareOn=false,flareTimer=0,flareLat=0,flareLon=0,flareSmooth=0;
+let cmeActive=false,cmeR=0,cmeLat=0,cmeLon=0,cmeAge=0,cmeHalfAngle=0.65;
+let sunspotOn=false,sunLat=0,sunLon=0,sunAge=0;
+let rbT1=null,rbT0=null;
+
+// THREE
+let renderer,scene,camera,starMesh,corMesh,flareMesh,magLines=[];
+let proxyT0=null,proxyT1=null;
+let camTheta=0.3,camPhi=0.12,camDist=3.2,drag=false,lmx=0,lmy=0;
+
+// GPU
+let gl2=null,simProg=null,quadVAO=null,fboA=null,fboB=null,simReady=false;
+let overlayCtx=null;
+
+// ── PROBES ──
+const NUM_PROBES=15;
+const probes=(()=>{
+  const a=[];
+  for(let i=0;i<NUM_PROBES;i++){
+    const lon=((i/NUM_PROBES)*2-1)*Math.PI,lat=((i%3)-1)*0.22;
+    a.push({lon,lat,smoothT:0.5,smoothC:0.6,smoothF:0,smoothP:0,smoothRho:1,smoothPhi:0,smoothVt:0,smoothB:0,smoothdP:0});
+  }
+  return a;
+})();
+const PROBE_ALPHA=0.04;
+
+// ═══════════════════════════════════════════════════════
+// SIM SHADER
+// ═══════════════════════════════════════════════════════
+const SIM_VS=`#version 300 es
+in vec2 aPos;out vec2 vUv;
+void main(){vUv=aPos*.5+.5;gl_Position=vec4(aPos,0,1);}`;
+
+const SIM_FS=`#version 300 es
+precision highp float;precision highp sampler2D;
+in vec2 vUv;
+uniform sampler2D uT0,uT1;
+uniform float uDt,uV,uK,uBeta,uCt,uVis,uRx,uPersist,uDiffRot;
+uniform float uCH,uCF,uTI,uPM,uRL,uH,uSBC,uTime;
+uniform float uFl,uFLat,uFLon;
+uniform float uCME,uCMLat,uCMLon,uCMR,uCMHalf;
+uniform float uSun,uSunLat,uSunLon;
+uniform int uPass;
+layout(location=0) out vec4 oT0;
+layout(location=1) out vec4 oT1;
+const float PI=3.14159265,NRF=32.,NLF=128.,NOF=256.;
+float hh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5);}
+float nn(vec3 p){
+  vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  float c000=hh(i),c100=hh(i+vec3(1,0,0)),c010=hh(i+vec3(0,1,0)),c110=hh(i+vec3(1,1,0));
+  float c001=hh(i+vec3(0,0,1)),c101=hh(i+vec3(1,0,1)),c011=hh(i+vec3(0,1,1)),c111=hh(i+vec3(1,1,1));
+  float x00=c000+(c100-c000)*f.x,x10=c010+(c110-c010)*f.x;
+  float x01=c001+(c101-c001)*f.x,x11=c011+(c111-c011)*f.x;
+  float y0=x00+(x10-x00)*f.y,y1=x01+(x11-x01)*f.y;
+  return y0+(y1-y0)*f.z;
+}
+vec2 gUV(int r,int la,int lo){
+  int r2=clamp(r,0,int(NRF)-1),la2=clamp(la,0,int(NLF)-1),lo2=int(mod(float(lo),NOF));
+  return vec2((float(lo2)+.5)/NOF,(float(r2)*NLF+float(la2)+.5)/(NRF*NLF));
+}
+vec4 s0(int r,int la,int lo){return texture(uT0,gUV(r,la,lo));}
+vec4 s1(int r,int la,int lo){return texture(uT1,gUV(r,la,lo));}
+void main(){
+  int r=int(gl_FragCoord.y)/int(NLF),la=int(gl_FragCoord.y)-r*int(NLF),lo=int(gl_FragCoord.x);
+  float rN=float(r)/(NRF-1.),lat=(float(la)/NLF-.5)*PI,lon=(float(lo)/NOF)*2.*PI,cosL=max(.07,cos(lat));
+  vec4 c0=s0(r,la,lo),c1=s1(r,la,lo);
+  float P0=c0.r,dP0=c0.g,rho=c0.b,phi=c0.a,T=c1.r,C=c1.g,buoy=c1.b,vort=c1.a;
+  vec4 e0=s0(r,la,lo+1),w0=s0(r,la,lo-1),n0=s0(r,la+1,lo),s0n=s0(r,la-1,lo);
+  vec4 u0=s0(r+1,la,lo),d0=s0(r-1,la,lo);
+  vec4 e1=s1(r,la,lo+1),w1=s1(r,la,lo-1),n1=s1(r,la+1,lo),s1n=s1(r,la-1,lo);
+  float dO=2.*PI/NOF,dA=PI/NLF;
+  float iCL=1./max(cosL*cosL*dO*dO,1e-5),iDA=1./(dA*dA),iDR=1./((1./(NRF-1.))*(1./(NRF-1.)));
+  float lapP=(e0.r-2.*P0+w0.r)*iCL*.012+(n0.r-2.*P0+s0n.r)*iDA*.012+(u0.r-2.*P0+d0.r)*iDR*.003;
+  float lapT=(e1.r-2.*T+w1.r)*iCL*.010+(n1.r-2.*T+s1n.r)*iDA*.010;
+  float lapC=(e1.g-2.*C+w1.g)*iCL*.008+(n1.g-2.*C+s1n.g)*iDA*.008;
+  float gpL=(e0.a-w0.a)/(2.*dO*cosL+1e-5),gpA=(n0.a-s0n.a)/(2.*dA);
+  float phiGrad=sqrt(gpL*gpL+gpA*gpA);
+  float align=.25*(cos(e0.a-phi)+cos(w0.a-phi)+cos(n0.a-phi)+cos(s0n.a-phi));
+  float shellR=rN;
+  float cHF=exp(-pow(rN/.28,2.)),radP=exp(-rN/max(uH,.05)),rhoEq=3.*radP*(.5+.5*cosL*cosL),sF=exp(rN/max(uH,.05));
+  float centerBias=pow(1.-shellR,2.)*uPersist;
+  float diffRot=uDiffRot*cos(lat)*(1.-shellR*.35);
+  float rossby=sin(lon*2.+uTime*.04)*cos(lat);
+  float Pn=P0,dPn=dP0,rhoN=rho,phiN=phi;
+  if(uPass==0){
+    float V2=uV*uV,Peq=rhoEq*uK*V2*sF*1.5;
+    dPn=dP0+uDt*(V2*lapP-uBeta*tanh(P0)*.5+uRx*(Peq-P0));
+    dPn+=uDt*nn(vec3(lat*4.,lon*2.,uTime*.5))*uTI+uDt*sin(uTime*2.3+rN*6.)*uPM;
+    dPn=clamp(dPn,-5.,5.);
+    Pn=P0+dPn*uDt+uVis*lapP+centerBias;
+    float convect=buoy*.018;
+    Pn+=convect*(1.-shellR)-convect*shellR*.45;
+    Pn=clamp(Pn,-14.,14.);
+    rhoN=clamp(rho+uDt*(.05*align-.05*(rho-rhoEq)),0.05,7.);
+    float omg=sqrt(max(0.,uK*rhoN*V2*.12));
+    phiN=phi+uDt*(omg*(1.-.3*sin(lat)*sin(lat))+diffRot+rossby*.008);
+    phiN=mod(phiN+PI,2.*PI)-PI;
+    if(uFl>0.){float cd=sin(lat)*sin(uFLat)+cos(lat)*cos(uFLat)*cos(lon-uFLon);float dist=acos(clamp(cd,-1.,1.));Pn=clamp(Pn+exp(-uFl*.5)*exp(-dist*4.)*2.,-14.,14.);}
+    if(uCME>.5){float cd=sin(lat)*sin(uCMLat)+cos(lat)*cos(uCMLat)*cos(lon-uCMLon);float angDist=acos(clamp(cd,-1.,1.));if(angDist<uCMHalf){float taper=pow(1.-angDist/uCMHalf,1.5);if(rN>.65)Pn=clamp(Pn+taper*3.5,-14.,14.);if(rN>.72)rhoN=clamp(rhoN+taper*0.4,0.05,7.);}}
+    if(uSun>.5&&rN>.7){float cd=sin(lat)*sin(uSunLat)+cos(lat)*cos(uSunLat)*cos(lon-uSunLon);float dist=acos(clamp(cd,-1.,1.));if(dist<.14)rhoN*=mix(1.,.05,clamp((.14-dist)/.14,0.,1.));}
+  }
+  float Tn=T,Cn=C,bN=buoy,vtN=vort;
+  if(uPass==1){
+    Tn=T+uDt*(.025*max(P0,0.)+uCH*cHF+lapT*.012-uRL*T);
+    if(rN>.88){float sf=smoothstep(.88,1.,rN);Tn-=uDt*uSBC*pow(max(Tn-.12,0.),4.)*sf;}
+    if(rN>.88)Tn-=uDt*uRL*T*3.;
+    float flux=sin(phi*3.+lon*5.);
+    if(flux>.68&&rN>.84){bN=buoy*.28;Tn-=uDt*.018;}
+    if(rN>.9){float gran=sin(lat*38.+uTime*1.8)*sin(lon*38.+uTime*1.8);Tn+=gran*.008;}
+    if(uFl>0.){float cd=sin(lat)*sin(uFLat)+cos(lat)*cos(uFLat)*cos(lon-uFLon);float dist=acos(clamp(cd,-1.,1.));Tn+=exp(-uFl*.5)*exp(-dist*3.5)*.8;}
+    Tn=clamp(Tn,0.,1.);
+    float decoh=clamp(phiGrad-.5,0.,4.),Ceq=clamp((.5*(1.+align))*exp(-decoh*.8),0.02,1.);
+    Cn=mix(C,Ceq,.07)+lapC*.008;
+    if(Cn<uCt){
+      float fe=clamp((uCt-Cn)*1.8,0.,2.5);
+      Tn=clamp(Tn+fe,0.,1.);
+      bN=clamp(bN+fe*0.4,0.,1.);
+      float radBoost=smoothstep(.72,1.,rN);
+      vtN=mix(vort,vort+fe*radBoost*.9,.15);
+      Cn=uCt*1.4;
+    }
+    float nc=0.;
+    if(e1.g<uCt)nc+=1.;if(w1.g<uCt)nc+=1.;if(n1.g<uCt)nc+=1.;if(s1n.g<uCt)nc+=1.;
+    if(nc>0.)Cn=clamp(Cn-nc*.012,0.,1.);
+    Cn=clamp(Cn,0.,1.);
+    bN=clamp(buoy+uDt*(rN*rN*Cn*align*cosL*(1.+rossby*.12)-.3*buoy),0.,1.);
+    vtN=mix(vort,gpL-gpA+diffRot*.4,.05);
+  }
+  oT0=vec4(Pn,dPn,rhoN,phiN);oT1=vec4(Tn,Cn,bN,vtN);
+}`;
+
+// ═══════════════════════════════════════════════════════
+// RENDER SHADERS
+// ═══════════════════════════════════════════════════════
+const VOL_VS=`
+varying vec3 vWPos,vNorm;varying vec2 vUv;
+void main(){
+  vWPos=(modelMatrix*vec4(position,1.)).xyz;
+  vNorm=normalize(normalMatrix*normal);vUv=uv;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}`;
+
+const VOL_FS=`
+uniform sampler2D simT0,simT1;
+uniform float time,turbSpeed,granContrast,coreGlow,flareI,warpStr,shellSep,coreDef;
+uniform int raySteps,displayMode;
+varying vec3 vWPos,vNorm;varying vec2 vUv;
+float hh(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5);}
+float nn(vec3 p){
+  vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  float c000=hh(i),c100=hh(i+vec3(1,0,0)),c010=hh(i+vec3(0,1,0)),c110=hh(i+vec3(1,1,0));
+  float c001=hh(i+vec3(0,0,1)),c101=hh(i+vec3(1,0,1)),c011=hh(i+vec3(0,1,1)),c111=hh(i+vec3(1,1,1));
+  float x00=c000+(c100-c000)*f.x,x10=c010+(c110-c010)*f.x;
+  float x01=c001+(c101-c001)*f.x,x11=c011+(c111-c011)*f.x;
+  float y0=x00+(x10-x00)*f.y,y1=x01+(x11-x01)*f.y;
+  return y0+(y1-y0)*f.z;
+}
+float fbm(vec3 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*nn(p);p=p*2.1+vec3(1.3,.7,2.1);a*=.5;}return v;}
+float wfbm(vec3 p){return fbm(p+warpStr*vec3(fbm(p),fbm(p+vec3(5.2,1.3,3.7)),fbm(p+vec3(1.7,9.2,4.1))));}
+float vor(vec3 p){
+  vec3 ip=floor(p),fp=fract(p);float md=9.;
+  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
+    vec3 nb=vec3(x,y,z);vec3 rv=nb+vec3(hh(ip+nb),hh(ip+nb+vec3(1)),hh(ip+nb+vec3(2)))-fp;
+    md=min(md,dot(rv,rv));}return sqrt(md);
+}
+vec4 sf0(vec2 uv,float rN){float ri=clamp(rN,0.,1.)*31.;float yy=(floor(ri)*128.+clamp(uv.y,0.,1.)*128.)/(32.*128.);return texture2D(simT0,vec2(uv.x,yy));}
+vec4 sf1(vec2 uv,float rN){float ri=clamp(rN,0.,1.)*31.;float yy=(floor(ri)*128.+clamp(uv.y,0.,1.)*128.)/(32.*128.);return texture2D(simT1,vec2(uv.x,yy));}
+vec3 palP(float t){t=clamp(t,0.,1.);if(t<.33)return mix(vec3(.04,0.,.22),vec3(0.,.45,.98),t/.33);if(t<.66)return mix(vec3(0.,.45,.98),vec3(0.,.98,.88),(t-.33)/.33);return mix(vec3(0.,.98,.88),vec3(1.,1.,1.),(t-.66)/.34);}
+vec3 palT(float t){t=clamp(t,0.,1.);if(t<.2)return mix(vec3(0.,0.,0.),vec3(.55,0.,0.),t/.2);if(t<.45)return mix(vec3(.55,0.,0.),vec3(.98,.22,0.),(t-.2)/.25);if(t<.7)return mix(vec3(.98,.22,0.),vec3(1.,.75,.05),(t-.45)/.25);if(t<.88)return mix(vec3(1.,.75,.05),vec3(1.,.97,.55),(t-.7)/.18);return mix(vec3(1.,.97,.55),vec3(1.,1.,1.),(t-.88)/.12);}
+vec3 palD(float t){t=clamp(t,0.,1.);if(t<.25)return mix(vec3(.05,0.,.15),vec3(.1,.12,.55),t/.25);if(t<.55)return mix(vec3(.1,.12,.55),vec3(0.,.75,.65),(t-.25)/.3);if(t<.8)return mix(vec3(0.,.75,.65),vec3(.45,.98,.2),(t-.55)/.25);return mix(vec3(.45,.98,.2),vec3(.95,1.,.5),(t-.8)/.2);}
+vec3 palC(float t){t=clamp(t,0.,1.);if(t<.35)return mix(vec3(.92,0.,.45),vec3(.25,0.,.12),t/.35);if(t<.5)return mix(vec3(.25,0.,.12),vec3(.02,.08,.02),(t-.35)/.15);if(t<.7)return mix(vec3(.02,.08,.02),vec3(.05,.75,.15),(t-.5)/.2);return mix(vec3(.05,.75,.15),vec3(.7,1.,.3),(t-.7)/.3);}
+vec3 palV(float v){if(v>0.){float t=clamp(v,0.,1.);return mix(vec3(.05,.04,0.),vec3(.98,.95,0.),t*t);}float t=clamp(-v,0.,1.);return mix(vec3(.04,0.,.06),vec3(.6,0.,.98),t*t);}
+vec3 palE(float t){t=clamp(t,0.,1.);if(t<.2)return mix(vec3(0.,0.,0.),vec3(.18,0.,.35),t/.2);if(t<.5)return mix(vec3(.18,0.,.35),vec3(.75,0.,.55),(t-.2)/.3);if(t<.75)return mix(vec3(.75,0.,.55),vec3(1.,.25,.1),(t-.5)/.25);return mix(vec3(1.,.25,.1),vec3(1.,1.,1.),(t-.75)/.25);}
+void main(){
+  vec3 rayDir=normalize(vWPos-cameraPosition);
+  vec3 pos=vWPos;vec3 col=vec3(0.);float trans=1.;
+  for(int i=0;i<80;i++){
+    if(i>=raySteps)break;
+    float r=length(pos);if(r>1.85||r<.04)break;
+    float rN=clamp((r-.05)/1.15,0.,1.);
+    vec4 f0=sf0(vUv,rN),f1=sf1(vUv,rN);
+    float T=f1.r,C=f1.g,B=f1.b,vt=f1.a,Pv=f0.r,rhoV=f0.b;
+    float pl=wfbm(pos*2.5+vec3(time*turbSpeed*.5,time*turbSpeed*.35,-time*turbSpeed*.25));
+    float cel=smoothstep(0.,.35,vor(pos*5.+time*.03));
+    float shellBand=sin(rN*4.*3.14159)*shellSep*.5;
+    float coreMask=exp(-rN*coreDef*5.)*coreDef;
+    float tachocline=exp(-pow((rN-.28)/.02,2.))*shellSep*.4;
+    float photosphere=exp(-pow((rN-.88)/.03,2.))*shellSep*.6;
+    float corD=(exp(-r*coreGlow)+coreMask)*.9;
+    float shlD=exp(-max(0.,r-.75)*5.)*.65*(1.+shellBand+tachocline+photosphere);
+    float dens=(corD+(pl*.5+.5)*shlD)*(.55+cel*granContrast*.45);
+    vec3 bc=vec3(.01);
+    if(displayMode==1){bc=palP(clamp((Pv+8.)/16.,0.,1.))*(.5+rN*.5);}
+    else if(displayMode==2){bc=palT(max(T,.02))*(.4+rN*.6);}
+    else if(displayMode==3){float bd=.5+.5*sin(rN*10.*3.14159);bc=palD(clamp(rhoV/7.,0.,1.))*(.45+bd*shellSep*.25+rN*.35);}
+    else if(displayMode==4){bc=palC(clamp(C,0.,1.));if(C<.13){float fl=clamp((.13-C)/.13,0.,1.);bc=mix(bc,vec3(1.),fl*fl*.9);}bc*=(.5+rN*.5);}
+    else if(displayMode==5){
+      float ph=f0.a,t=(ph+3.14159)/(2.*3.14159);
+      vec3 h0=vec3(.04,.02,.98),h1=vec3(0.,.92,.72),h2=vec3(.98,.92,.02),h3=vec3(.98,.28,.02),h4=vec3(.82,.02,.92);
+      vec3 ph5;
+      if(t<.25)ph5=mix(h0,h1,t/.25);else if(t<.5)ph5=mix(h1,h2,(t-.25)/.25);else if(t<.75)ph5=mix(h2,h3,(t-.5)/.25);else ph5=mix(h3,h4,(t-.75)/.25);
+      float dE=ph-sf0(vec2(min(vUv.x+1./256.,1.),vUv.y),rN).a;dE-=round(dE/6.28318)*6.28318;
+      float dW=ph-sf0(vec2(max(vUv.x-1./256.,0.),vUv.y),rN).a;dW-=round(dW/6.28318)*6.28318;
+      float dNv=ph-sf0(vec2(vUv.x,min(vUv.y+1./128.,1.)),rN).a;dNv-=round(dNv/6.28318)*6.28318;
+      float dSv=ph-sf0(vec2(vUv.x,max(vUv.y-1./128.,0.)),rN).a;dSv-=round(dSv/6.28318)*6.28318;
+      float wp=pow(clamp(sqrt(dE*dE+dW*dW+dNv*dNv+dSv*dSv)*7.,0.,1.),1.4);
+      bc=ph5*(.3+rN*.7);bc=mix(bc,mix(vec3(.98,.82,.12),vec3(1.),wp),wp*.85);
+      bc+=vec3(1.,.15,.55)*clamp(1.-C*2.2,0.,1.)*(.4+.6*wp);
+      bc=clamp(bc+nn(pos*22.+vec3(time*.08,0.,0.))*.06,.02,1.);
+    }
+    else if(displayMode==6){bc=palV(vt*3.);bc=max(bc,vec3(.01));bc*=(.45+rN*.55);}
+    else if(displayMode==7){float en=clamp(f0.g*f0.g*.49,0.,1.);bc=palE(en)*(.4+rN*.6);bc=clamp(bc+nn(vec3(pos*5.+vec3(time*.05,0.,0.)))*.08,.02,1.);}
+    else{
+      vec3 coreCol=mix(vec3(1.,.95,.7),vec3(1.,1.,1.),coreMask*.5);
+      vec3 radZone=mix(vec3(.55,.04,0.),vec3(1.,.38,.02),clamp(rN*2.,0.,1.));
+      vec3 convCol=mix(vec3(.9,.25,0.),vec3(1.,.7,.15),smoothstep(.25,.4,rN)*(1.-smoothstep(.7,.85,rN)));
+      vec3 gran=mix(vec3(.45,.07,0.),vec3(1.,.92,.52),cel);
+      vec3 surf=mix(vec3(1.,.85,.4),vec3(1.,.97,.7),T);
+      float fCore=clamp(1.-rN*5.,0.,1.);
+      float fRad=clamp(smoothstep(0.,.3,rN)*(1.-smoothstep(.25,.55,rN)),0.,1.);
+      float fConv=clamp(smoothstep(.3,.55,rN)*(1.-smoothstep(.7,.85,rN)),0.,1.);
+      float fSurf=clamp(smoothstep(.72,.9,rN),0.,1.);
+      bc=coreCol*fCore+radZone*fRad+convCol*fConv;
+      bc=mix(bc,mix(surf,gran,cel*.8),fSurf);
+      bc+=vec3(.8,.4,.05)*tachocline*.6;
+      if(C<.11){float fl=clamp((.11-C)/.11,0.,1.);bc=mix(bc,vec3(2.8,2.2,1.8),fl*fl);}
+      bc+=vec3(B*.35,B*.15,0.)*fSurf;
+    }
+    bc+=vec3(flareI*4.,flareI*2.8,flareI*1.2)*shlD;
+    bc*=(.55+pl*.35);bc=max(bc,vec3(.008));
+    float so=dens*.038;col+=bc*so*trans;trans*=exp(-so*.32);
+    if(trans<.02)break;pos+=rayDir*.055;
+  }
+  float mu=max(0.,dot(normalize(vNorm),normalize(cameraPosition-vWPos)));
+  col*=mix(.5,1.45,pow(mu,.28));gl_FragColor=vec4(col,1.);
+}`;
+
+const COR_VS=`varying vec3 vNorm,vVP,vWP;
+void main(){vNorm=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vVP=mv.xyz;vWP=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*mv;}`;
+const COR_FS=`
+uniform float opacity,time;varying vec3 vNorm,vVP,vWP;
+float hh2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+float nn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);float c00=hh2(i),c10=hh2(i+vec2(1,0)),c01=hh2(i+vec2(0,1)),c11=hh2(i+vec2(1,1));return c00+(c10-c00)*f.x+(c01-c00)*f.y+(c00-c10-c01+c11)*f.x*f.y;}
+float fb2(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*nn2(p);p*=2.1;a*=.5;}return v;}
+void main(){
+  vec3 vd=normalize(-vVP);float mu=max(0.,dot(normalize(vNorm),vd));float rim=pow(1.-mu,1.6);
+  float lat=asin(clamp(normalize(vWP).y,-1.,1.));
+  vec2 uv=vec2(atan(vWP.z,vWP.x)/(2.*3.14159)+.5,lat/3.14159+.5);
+  float a=rim*(.6*pow(cos(lat),2.)*fb2(uv*7.+vec2(time*.05,0.))+.3*fb2(uv*13.+vec2(0.,time*.07)))*opacity*3.5;
+  gl_FragColor=vec4(mix(vec3(1.,.65,.25),vec3(.8,.9,1.),rim),clamp(a,0.,1.));
+}`;
+
+const FL_VS=`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const FL_FS=`
+uniform float intensity;varying vec2 vUv;
+void main(){
+  vec2 c=vUv-.5;float d=length(c);
+  float ring=exp(-pow((d-.18)/.06,2.))*intensity*.9;
+  float core=exp(-d*d*18.)*intensity*1.5;
+  float spk=max(0.,1.-abs(c.x)*14.)*exp(-abs(c.y)*26.)*intensity*.55;
+  float spk2=max(0.,1.-abs(c.y)*14.)*exp(-abs(c.x)*26.)*intensity*.55;
+  float a=clamp(ring+core+spk+spk2,0.,1.);
+  vec3 col=mix(vec3(1.,.5,.05),vec3(1.,1.,.85),clamp(core+spk,0.,1.));
+  gl_FragColor=vec4(col,a);
+}`;
+
+// ═══════════════════════════════════════════════════════
+// GPU SETUP
+// ═══════════════════════════════════════════════════════
+function csh(gl,t,src){const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.error(gl.getShaderInfoLog(s));return null;}return s;}
+function lp(gl,vs,fs){const p=gl.createProgram();gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){console.error(gl.getProgramInfoLog(p));return null;}return p;}
+function mkTex(gl,w,h,d){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,w,h,0,gl.RGBA,gl.FLOAT,d||null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;}
+function mkFBO(gl){const fbo=gl.createFramebuffer();fbo.t0=mkTex(gl,TEX_W,TEX_H,null);fbo.t1=mkTex(gl,TEX_W,TEX_H,null);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,fbo.t0,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,fbo.t1,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);gl.bindFramebuffer(gl.FRAMEBUFFER,null);return fbo;}
+function buildInit(){
+  const pt0=new Float32Array(TEX_W*TEX_H*4),pt1=new Float32Array(TEX_W*TEX_H*4);
+  for(let r=0;r<NR;r++){
+    const rN=r/(NR-1),rP=Math.exp(-rN*3),cHF=Math.exp(-Math.pow(rN/.28,2));
+    for(let la=0;la<NLAT;la++){
+      const lat=(la/NLAT-.5)*Math.PI,cosL=Math.max(.07,Math.cos(lat));
+      for(let lo=0;lo<NLON;lo++){
+        const off=(r*NLAT+la)*NLON*4+lo*4;
+        const rho=clamp(3*rP*(.5+.5*cosL*cosL),.05,7);
+        const sF=Math.exp(rN/Math.max(P.H,.05));
+        pt0[off]=rho*P.K*P.V*P.V*sF*1.5;pt0[off+1]=0;pt0[off+2]=rho;
+        pt0[off+3]=Math.sin(4*lat)*Math.cos(4*(lo/NLON)*2*Math.PI)+.3*Math.sin(8*lat+3*(lo/NLON)*2*Math.PI);
+        pt1[off]=clamp(.3+.5*cHF+.2*cosL*cosL,0,1);
+        pt1[off+1]=clamp(.5+.15*cosL*cosL+(Math.random()-.5)*.05,.05,1);
+      }
+    }
+  }
+  return{pt0,pt1};
+}
+function uploadFBO(gl,fbo,pt0,pt1){
+  gl.bindTexture(gl.TEXTURE_2D,fbo.t0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,TEX_W,TEX_H,0,gl.RGBA,gl.FLOAT,pt0);
+  gl.bindTexture(gl.TEXTURE_2D,fbo.t1);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,TEX_W,TEX_H,0,gl.RGBA,gl.FLOAT,pt1);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+}
+function initGPU(){
+  const oc=document.createElement('canvas');oc.width=TEX_W;oc.height=TEX_H;
+  const gl=oc.getContext('webgl2');
+  if(!gl||!gl.getExtension('EXT_color_buffer_float')){notify('No WebGL2');return false;}
+  gl2=gl;
+  const sv=csh(gl,gl.VERTEX_SHADER,SIM_VS),sf=csh(gl,gl.FRAGMENT_SHADER,SIM_FS);
+  if(!sv||!sf)return false;
+  simProg=lp(gl,sv,sf);if(!simProg)return false;
+  quadVAO=gl.createVertexArray();gl.bindVertexArray(quadVAO);
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const ap=gl.getAttribLocation(simProg,'aPos');
+  gl.enableVertexAttribArray(ap);gl.vertexAttribPointer(ap,2,gl.FLOAT,false,0,0);
+  gl.bindVertexArray(null);
+  fboA=mkFBO(gl);fboB=mkFBO(gl);
+  rbT1=new Float32Array(TEX_W*4);rbT0=new Float32Array(TEX_W*4);
+  const{pt0,pt1}=buildInit();uploadFBO(gl,fboA,pt0,pt1);uploadFBO(gl,fboB,pt0,pt1);
+  simReady=true;return true;
+}
+
+// ═══════════════════════════════════════════════════════
+// GPU STEP
+// ═══════════════════════════════════════════════════════
+function gpuStep(){
+  const gl=gl2;
+  gl.useProgram(simProg);gl.bindVertexArray(quadVAO);gl.viewport(0,0,TEX_W,TEX_H);
+  const u=n=>gl.getUniformLocation(simProg,n);
+  function setU(){
+    gl.uniform1f(u('uDt'),P.dt);gl.uniform1f(u('uV'),P.V);gl.uniform1f(u('uK'),P.K);
+    gl.uniform1f(u('uBeta'),P.beta);gl.uniform1f(u('uCt'),P.ct);gl.uniform1f(u('uVis'),P.viscosity);
+    gl.uniform1f(u('uRx'),P.relax);gl.uniform1f(u('uPersist'),P.persist);gl.uniform1f(u('uDiffRot'),P.diffRot);
+    gl.uniform1f(u('uCH'),P.coreHeat);gl.uniform1f(u('uCF'),P.convFlux);
+    gl.uniform1f(u('uTI'),P.turbInject);gl.uniform1f(u('uPM'),P.pMode);
+    gl.uniform1f(u('uRL'),P.radLoss);gl.uniform1f(u('uH'),P.H);gl.uniform1f(u('uSBC'),P.sbCool);
+    gl.uniform1f(u('uTime'),simTime);
+    gl.uniform1f(u('uFl'),flareOn?flareTimer:0);gl.uniform1f(u('uFLat'),flareLat);gl.uniform1f(u('uFLon'),flareLon);
+    gl.uniform1f(u('uCME'),cmeActive?1:0);gl.uniform1f(u('uCMLat'),cmeLat);gl.uniform1f(u('uCMLon'),cmeLon);gl.uniform1f(u('uCMR'),cmeR);gl.uniform1f(u('uCMHalf'),cmeHalfAngle);
+    gl.uniform1f(u('uSun'),sunspotOn?1:0);gl.uniform1f(u('uSunLat'),sunLat);gl.uniform1f(u('uSunLon'),sunLon);
+  }
+  function pass(src,dst,p){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,dst);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src.t0);gl.uniform1i(u('uT0'),0);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,src.t1);gl.uniform1i(u('uT1'),1);
+    setU();gl.uniform1i(u('uPass'),p);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+  for(let s=0;s<P.subSteps;s++){pass(fboA,fboB,0);pass(fboB,fboA,1);}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);
+
+  // full 3D mass integration — ONE readPixels call for entire texture
+  if(simStep%15===0){
+    const fullBuf=new Float32Array(TEX_W*TEX_H*4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,fboA);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0,0,TEX_W,TEX_H,gl.RGBA,gl.FLOAT,fullBuf);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    let totalMass=0;
+    for(let r=0;r<NR;r++){
+      for(let la=0;la<NLAT;la++){
+        const rowBase=(r*NLAT+la)*TEX_W*4;
+        for(let lo=0;lo<TEX_W;lo++){
+          totalMass+=fullBuf[rowBase+lo*4+2]*RHO_SCALE*CELL_VOL[(r*NLAT+la)*NLON+lo];
+        }
+      }
+    }
+    massKg=totalMass;
+  }
+  // surface readback every frame for T/C/P/regime metrics
+  const surfRow=(NR-1)*NLAT+Math.floor(NLAT/2);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fboA);
+  gl.readBuffer(gl.COLOR_ATTACHMENT1);
+  gl.readPixels(0,surfRow,TEX_W,1,gl.RGBA,gl.FLOAT,rbT1);
+  gl.readBuffer(gl.COLOR_ATTACHMENT0);
+  gl.readPixels(0,surfRow,TEX_W,1,gl.RGBA,gl.FLOAT,rbT0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  let sT=0,sC=0,sRho=0,col=0;
+  for(let i=0;i<TEX_W;i++){
+    sT+=rbT1[i*4];sC+=rbT1[i*4+1];sRho+=rbT0[i*4+2];
+    if(rbT1[i*4+1]<P.ct)col++;
+  }
+  meanT=sT/TEX_W;meanC=sC/TEX_W;meanRho=sRho/TEX_W;totalCol+=col;
+
+  const tN=clamp(meanT,0,1);
+  surfTK=T_SURFACE*Math.pow(10,tN*1.28);
+  coreTK=T_SURFACE+tN*(T_CORE-T_SURFACE);
+  const L=4*Math.PI*R_STAR*R_STAR*SIGMA*Math.pow(surfTK,4);
+  lumSun=L/L_SUN;
+  const ein=P.coreHeat*.15+P.convFlux*meanC*.35;
+  const eout=P.radLoss*meanT*.4+.01;
+  eBal=clamp(ein/Math.max(eout,1e-6),.05,8);
+  push(hT,surfTK);push(hL,lumSun);push(hC,meanC);push(hE,eBal);push(hCo,col);
+  simStep++;simTime+=P.dt*P.subSteps;
+
+  if(flareOn){flareTimer=Math.max(0,flareTimer-P.dt*P.subSteps);if(flareTimer<=0)flareOn=false;}
+  if(cmeActive){cmeR+=P.dt*P.subSteps*.4;cmeAge++;if(cmeR>Math.PI*.7)cmeActive=false;}
+  if(sunspotOn){sunAge++;if(sunAge>120)sunspotOn=false;}
+
+  // auto-flare/CME
+  if(col>TEX_W*0.12&&!flareOn){
+    let hotLo=0,hotT=0;
+    for(let i=0;i<TEX_W;i++){if(rbT1[i*4]>hotT){hotT=rbT1[i*4];hotLo=i;}}
+    flareLat=(Math.random()-.5)*.4;flareLon=((hotLo/TEX_W)*2*Math.PI)-Math.PI;
+    flareOn=true;flareTimer=5;notify('⚡ Auto-flare');
+  }
+  if(col>TEX_W*0.22&&!cmeActive){
+    let bestScore=-99,bestLo=0;
+    for(let lo=0;lo<TEX_W;lo+=4){const sc=rbT0[lo*4]-rbT1[lo*4+1]*8;if(sc>bestScore){bestScore=sc;bestLo=lo;}}
+    cmeLon=((bestLo/TEX_W)*2*Math.PI)-Math.PI;cmeLat=(Math.random()-.5)*.5;
+    cmeHalfAngle=.5+Math.random()*.3;cmeR=.001;cmeAge=0;cmeActive=true;notify('🌊 Auto-CME');
+  }
+
+  // probe update
+  for(const pr of probes){
+    const lo=Math.round(((pr.lon+Math.PI)/(2*Math.PI))*TEX_W)%TEX_W;
+    pr.smoothT+=(rbT1[lo*4]-pr.smoothT)*PROBE_ALPHA;
+    pr.smoothC+=(rbT1[lo*4+1]-pr.smoothC)*PROBE_ALPHA;
+    pr.smoothF+=((rbT1[lo*4+1]<P.ct?1:0)-pr.smoothF)*PROBE_ALPHA;
+    pr.smoothP+=(rbT0[lo*4]-pr.smoothP)*PROBE_ALPHA;
+    pr.smoothRho+=(rbT0[lo*4+2]-pr.smoothRho)*PROBE_ALPHA;
+    pr.smoothPhi+=(rbT0[lo*4+3]-pr.smoothPhi)*PROBE_ALPHA;
+    pr.smoothVt+=(rbT1[lo*4+3]-pr.smoothVt)*PROBE_ALPHA;
+    pr.smoothB+=(rbT1[lo*4+2]-pr.smoothB)*PROBE_ALPHA;
+    pr.smoothdP+=(rbT0[lo*4+1]-pr.smoothdP)*PROBE_ALPHA;
+  }
+
+  fpsCount++;
+  const now=performance.now();
+  if(now-lastFPSt>700){fps=Math.round(fpsCount*1e3/(now-lastFPSt));fpsCount=0;lastFPSt=now;}
+  if(simStep%10===0)csvLog.push({
+    step:simStep,t:simTime,Tsurf:surfTK,Tcore:coreTK,L:lumSun,M:massKg,
+    C:meanC,rho:meanRho,T:meanT,E:eBal,col:totalCol,
+    B:meanC*300,cs:Math.sqrt(5/3*1.38e-23*surfTK/1.67e-27)/1e3,
+    spec:spectralType(surfTK),hz:hzDist(lumSun),
+    flare:flareOn?1:0,cme:cmeActive?1:0,sunspot:sunspotOn?1:0,fps
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// THREE.JS
+// ═══════════════════════════════════════════════════════
+function swapProxy(proxy,glTex){
+  renderer.initTexture(proxy);
+  const props=renderer.properties.get(proxy);
+  if(props){props.__webglTexture=glTex;props.__webglInit=true;}
+}
+function initThree(){
+  const cw2=$('cw'),W=cw2.clientWidth||800,H=cw2.clientHeight||600;
+  scene=new THREE.Scene();
+  camera=new THREE.PerspectiveCamera(45,W/H,.1,100);
+  renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:false,powerPreference:'high-performance'});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));
+  renderer.setSize(W,H,false);
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=P.exposure;
+  proxyT0=new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType);
+  proxyT1=new THREE.DataTexture(new Float32Array(4),1,1,THREE.RGBAFormat,THREE.FloatType);
+  proxyT0.needsUpdate=true;proxyT1.needsUpdate=true;
+  starMesh=new THREE.Mesh(new THREE.SphereGeometry(1,96,48),new THREE.ShaderMaterial({
+    uniforms:{simT0:{value:proxyT0},simT1:{value:proxyT1},time:{value:0},
+      turbSpeed:{value:P.turbSpeed},granContrast:{value:P.granContrast},coreGlow:{value:P.coreGlow},
+      flareI:{value:0},warpStr:{value:P.warp},shellSep:{value:P.shellSep},coreDef:{value:P.coreDef},
+      raySteps:{value:P.raySteps},displayMode:{value:0}},
+    vertexShader:VOL_VS,fragmentShader:VOL_FS,side:THREE.FrontSide
+  }));
+  scene.add(starMesh);
+  corMesh=new THREE.Mesh(new THREE.SphereGeometry(1.55,48,24),new THREE.ShaderMaterial({
+    uniforms:{opacity:{value:P.coronaOp},time:{value:0}},
+    vertexShader:COR_VS,fragmentShader:COR_FS,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide
+  }));
+  scene.add(corMesh);
+  flareMesh=new THREE.Mesh(new THREE.PlaneGeometry(.7,.7),new THREE.ShaderMaterial({
+    uniforms:{intensity:{value:0}},vertexShader:FL_VS,fragmentShader:FL_FS,
+    transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide
+  }));
+  flareMesh.visible=false;scene.add(flareMesh);
+  buildMagLoops();
+  overlayCtx=$('overlay').getContext('2d');
+}
+function buildMagLoops(){
+  magLines.forEach(l=>scene.remove(l));magLines=[];
+  for(let i=0;i<90;i++){
+    const la0=(Math.random()-.5)*Math.PI*.5,lo0=Math.random()*Math.PI*2;
+    const la1=la0+(Math.random()-.5)*.45,lo1=lo0+(Math.random()-.5)*.7;
+    const p0=new THREE.Vector3(Math.cos(la0)*Math.sin(lo0),Math.sin(la0),Math.cos(la0)*Math.cos(lo0));
+    const p1=new THREE.Vector3(Math.cos(la1)*Math.sin(lo1),Math.sin(la1),Math.cos(la1)*Math.cos(lo1));
+    const mid=p0.clone().add(p1).multiplyScalar(.5).normalize().multiplyScalar(1.1+Math.random()*.4);
+    const curve=new THREE.QuadraticBezierCurve3(p0,mid,p1);
+    const hue=Math.random()<.4?.07+Math.random()*.04:.58+Math.random()*.1;
+    const mat=new THREE.LineBasicMaterial({color:new THREE.Color().setHSL(hue,1,.7),transparent:true,opacity:P.magOp,blending:THREE.AdditiveBlending,depthWrite:false});
+    const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)),mat);
+    magLines.push(line);scene.add(line);
+  }
+}
+function renderFrame(){
+  if(!simReady)return;
+  swapProxy(proxyT0,fboA.t0);swapProxy(proxyT1,fboA.t1);
+  const u=starMesh.material.uniforms;
+  u.time.value=simTime;u.turbSpeed.value=P.turbSpeed;u.granContrast.value=P.granContrast;
+  u.coreGlow.value=P.coreGlow;u.raySteps.value=P.raySteps;u.displayMode.value=P.displayMode;
+  u.warpStr.value=P.warp;u.shellSep.value=P.shellSep;u.coreDef.value=P.coreDef;
+  const ft=flareOn?0.9*P.flareBr:0;
+  flareSmooth+=(ft-flareSmooth)*.12;u.flareI.value=flareSmooth;
+  corMesh.material.uniforms.opacity.value=P.coronaOp;
+  corMesh.material.uniforms.time.value=simTime;
+  renderer.toneMappingExposure=P.exposure*(1+flareSmooth*.5);
+  starMesh.rotation.y+=.0003;
+  if(flareSmooth>0.02){
+    flareMesh.visible=true;
+    const fx=Math.cos(flareLat)*Math.sin(flareLon),fy=Math.sin(flareLat),fz=Math.cos(flareLat)*Math.cos(flareLon);
+    flareMesh.position.set(fx*1.05,fy*1.05,fz*1.05);flareMesh.lookAt(camera.position);
+    flareMesh.material.uniforms.intensity.value=flareSmooth;
+  } else flareMesh.visible=false;
+  magLines.forEach(l=>{l.material.opacity=P.magOp*(.4+Math.random()*.1);});
+  const x=Math.cos(camPhi)*Math.sin(camTheta)*camDist;
+  const y=Math.sin(camPhi)*camDist;
+  const z=Math.cos(camPhi)*Math.cos(camTheta)*camDist;
+  camera.position.set(x,y,z);camera.lookAt(0,0,0);
+  camera.aspect=$('c').clientWidth/Math.max($('c').clientHeight,1);
+  camera.updateProjectionMatrix();
+  renderer.render(scene,camera);
+  renderOverlay();
+}
+
+// ═══════════════════════════════════════════════════════
+// OVERLAY
+// ═══════════════════════════════════════════════════════
+function probeConfig(pr){
+  const dm=P.displayMode;
+  if(dm===0||dm===2){
+    const TK=T_SURFACE*Math.pow(10,clamp(pr.smoothT,0,1)*1.28);
+    const isF=pr.smoothF>0.3;
+    const col=isF?'#fff':TK>7000?'#ffaa44':TK>5500?'#ffdd88':'#88ccff';
+    const lbl=isF?`FLARE ${(TK/1e3).toFixed(1)}kK`:TK>=1e6?`${(TK/1e6).toFixed(2)}MK`:`${(TK/1e3).toFixed(1)}kK`;
+    return{col,lbl,dotR:isF?3.5:2,alpha:isF?.92:.42+pr.smoothT*.38};
+  }
+  if(dm===1){const n=clamp((pr.smoothP+8)/16,0,1);const col=n<.33?`rgb(${Math.round(n/.33*10)},0,${Math.round(n/.33*56+56)})`:n<.66?`rgb(0,${Math.round((n-.33)/.33*115)},${Math.round(249-(n-.33)/.33*249)})`:`rgb(0,${Math.round(115+(n-.66)/.34*140)},255)`;return{col,lbl:`P ${pr.smoothP.toFixed(2)}`,dotR:2,alpha:.5+n*.4};}
+  if(dm===3){const rhoPhys=(pr.smoothRho/3*1408).toFixed(0);const n=clamp(pr.smoothRho/7,0,1);const col=n<.5?`rgb(${Math.round(n*2*25)},${Math.round(n*2*192)},${Math.round(100+n*2*155)})`:`rgb(${Math.round((n-.5)*2*115)},${Math.round(255-(n-.5)*2*50)},${Math.round(255-(n-.5)*2*255)})`;return{col,lbl:`ρ ${rhoPhys}`,dotR:2,alpha:.45+n*.4};}
+  if(dm===4){const c=clamp(pr.smoothC,0,1);const col=c<.35?'#eb0072':c<.5?'#400020':c<.7?'#0d1305':'#44ff88';const state=c<P.ct*1.2?'COLLAPSE':c<.35?'LOW':c<.65?'MID':'HIGH';return{col,lbl:`C ${c.toFixed(3)} ${state}`,dotR:c<P.ct*1.2?3.5:2,alpha:.5+c*.4};}
+  if(dm===5){const ph=pr.smoothPhi;const t=(ph+Math.PI)/(2*Math.PI);const bands=[{n:'B-π',col:'#2244ff'},{n:'C-π/2',col:'#00eebb'},{n:'Y 0',col:'#ffee22'},{n:'O+π/2',col:'#ff5500'},{n:'V+π',col:'#cc22ee'}];const bi=clamp(Math.floor(t*5),0,4);return{col:bands[bi].col,lbl:`φ ${ph.toFixed(2)} [${bands[bi].n}]`,dotR:2.5,alpha:.75};}
+  if(dm===6){const vt=pr.smoothVt;const col=vt>0?`rgba(0,${Math.round(clamp(vt*3,0,1)*220)},${Math.round(clamp(vt*3,0,1)*250)},1)`:`rgba(${Math.round(clamp(-vt*3,0,1)*154)},0,${Math.round(clamp(-vt*3,0,1)*250)},1)`;const dir=vt>.05?'CCW':vt<-.05?'CW':'~0';return{col,lbl:`ω ${vt.toFixed(3)} ${dir}`,dotR:2,alpha:.5+Math.min(Math.abs(vt)*4,.4)};}
+  if(dm===7){const en=clamp(pr.smoothdP*pr.smoothdP*.5,0,1);const col=en<.2?`rgb(${Math.round(en/.2*46)},0,${Math.round(en/.2*89)})`:en<.5?`rgb(${Math.round(46+(en-.2)/.3*145)},0,${Math.round(89+(en-.2)/.3*51)})`:en<.75?`rgb(${Math.round(191+(en-.5)/.25*64)},${Math.round((en-.5)/.25*64)},${Math.round(140*(1-(en-.5)/.25))})`:`rgb(255,${Math.round(64+(en-.75)/.25*191)},${Math.round((en-.75)/.25*255)})`;return{col,lbl:`E ${en.toFixed(3)}`,dotR:2,alpha:.45+en*.45};}
+  return{col:'#888',lbl:'--',dotR:2,alpha:0.4};
+}
+
+function renderOverlay(){
+  if(!overlayCtx)return;
+  const oc=$('overlay'),W=oc.offsetWidth,H=oc.offsetHeight;
+  if(!W||!H)return;
+  oc.width=W;oc.height=H;
+  const cx=overlayCtx;cx.clearRect(0,0,W,H);
+  const cx2d=W/2,cy2d=H/2;
+  const limbV=new THREE.Vector3(1,0,0);limbV.project(camera);
+  const origV=new THREE.Vector3(0,0,0);origV.project(camera);
+  const starPxR=Math.abs((limbV.x-origV.x)*.5*W);
+
+  // CME
+  if(cmeActive||cmeR>0){
+    const cmeRadius=starPxR*(1+cmeR*0.62);
+    const cmeAlpha=clamp((1-cmeR/2.2)*P.cmeBr*.85,0,1);
+    if(cmeAlpha>0.01){
+      const ry=starMesh?starMesh.rotation.y:0;
+      const sx=Math.cos(cmeLat)*Math.sin(cmeLon+ry),sy=Math.sin(cmeLat),sz=Math.cos(cmeLat)*Math.cos(cmeLon+ry);
+      const sv=new THREE.Vector3(sx,sy,sz);sv.project(camera);
+      const screenAngle=Math.atan2(-(sv.y),sv.x)+Math.PI/2;
+      const a0=screenAngle-cmeHalfAngle*1.1,a1=screenAngle+cmeHalfAngle*1.1;
+      cx.save();cx.beginPath();cx.moveTo(cx2d,cy2d);cx.arc(cx2d,cy2d,cmeRadius*1.25,a0,a1);cx.closePath();cx.clip();
+      const g=cx.createRadialGradient(cx2d,cy2d,cmeRadius*.78,cx2d,cy2d,cmeRadius*1.22);
+      g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.3,`rgba(255,100,15,${cmeAlpha*.55})`);
+      g.addColorStop(.5,`rgba(255,195,55,${cmeAlpha})`);g.addColorStop(.7,`rgba(255,120,25,${cmeAlpha*.55})`);g.addColorStop(1,'rgba(0,0,0,0)');
+      cx.beginPath();cx.arc(cx2d,cy2d,cmeRadius*1.22,0,Math.PI*2);cx.fillStyle=g;cx.fill();
+      cx.beginPath();cx.arc(cx2d,cy2d,cmeRadius,a0,a1);cx.strokeStyle=`rgba(255,225,110,${cmeAlpha*.9})`;cx.lineWidth=Math.max(1.5,4*(1-cmeR/2.2));cx.stroke();
+      cx.restore();
+    }
+    if(!cmeActive)cmeR=Math.max(0,cmeR-.012);
+  }
+
+  // mode label
+  const modeNames=['NATURAL','PRESSURE','TEMPERATURE','DENSITY','COHERENCE','PHASE φ','VORTICITY','FIELD ENERGY'];
+  cx.save();cx.globalAlpha=.55;cx.font='bold 9px Courier New';
+  cx.fillStyle='rgba(0,0,0,.4)';cx.fillRect(8,8,cx.measureText(modeNames[P.displayMode]).width+12,16);
+  cx.fillStyle='#ff9900';cx.fillText(modeNames[P.displayMode],14,20);cx.restore();
+
+  // probes
+  function project(lat,lon){
+    const ry=starMesh.rotation.y;
+    const x=Math.cos(lat)*Math.sin(lon+ry),y=Math.sin(lat),z=Math.cos(lat)*Math.cos(lon+ry);
+    const facing=x*camera.position.x+y*camera.position.y+z*camera.position.z;
+    const v=new THREE.Vector3(x,y,z);v.project(camera);
+    return{sx:(v.x*.5+.5)*W,sy:(-v.y*.5+.5)*H,visible:facing>0.08};
+  }
+  const drawn=[];
+  for(const pr of probes){
+    const pt=project(pr.lat,pr.lon);if(!pt.visible)continue;
+    if(drawn.some(d=>Math.hypot(pt.sx-d.sx,pt.sy-d.sy)<52))continue;
+    drawn.push(pt);
+    const cfg=probeConfig(pr);
+    cx.save();cx.globalAlpha=cfg.alpha;
+    cx.beginPath();cx.arc(pt.sx,pt.sy,cfg.dotR,0,Math.PI*2);cx.fillStyle=cfg.col;cx.fill();
+    if(cfg.dotR>2.5){cx.strokeStyle=cfg.col+'88';cx.lineWidth=1;cx.stroke();}
+    const ox=pt.sx<W*.5?16:-16,oy=pt.sy<H*.5?13:-13;
+    cx.setLineDash([2,3]);cx.strokeStyle=cfg.col+'55';cx.lineWidth=.7;
+    cx.beginPath();cx.moveTo(pt.sx,pt.sy);cx.lineTo(pt.sx+ox,pt.sy+oy);cx.stroke();cx.setLineDash([]);
+    cx.font='9px Courier New';const tw=cx.measureText(cfg.lbl).width;
+    cx.fillStyle='rgba(0,0,0,.5)';cx.fillRect(pt.sx+ox+(ox>0?0:-tw)-2,pt.sy+oy-10,tw+4,12);
+    cx.fillStyle=cfg.col;cx.fillText(cfg.lbl,pt.sx+ox+(ox>0?0:-tw),pt.sy+oy);
+    cx.restore();
+  }
+  // sunspot
+  if(sunspotOn){
+    const pt=project(sunLat,sunLon);
+    if(pt.visible){
+      const fade=1-sunAge/120;
+      cx.save();cx.globalAlpha=fade*.85;
+      cx.beginPath();cx.arc(pt.sx,pt.sy,11,0,Math.PI*2);cx.fillStyle='rgba(8,4,0,.8)';cx.fill();
+      cx.strokeStyle='#553300';cx.lineWidth=1.5;cx.stroke();
+      cx.beginPath();cx.arc(pt.sx,pt.sy,6,0,Math.PI*2);cx.fillStyle='rgba(3,0,0,.92)';cx.fill();
+      cx.font='8px Courier New';const lbl='SUNSPOT',tw=cx.measureText(lbl).width;
+      cx.fillStyle='rgba(0,0,0,.45)';cx.fillRect(pt.sx-tw/2-2,pt.sy+13,tw+4,11);
+      cx.fillStyle='#886644';cx.fillText(lbl,pt.sx-tw/2,pt.sy+22);cx.restore();
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// UI
+// ═══════════════════════════════════════════════════════
+function fmtK(k){return k>=1e6?(k/1e6).toFixed(2)+'MK':k>=1e3?(k/1e3).toFixed(1)+'kK':Math.round(k)+'K';}
+function fmtM(m){return(m/1.99e30).toFixed(3)+' M☉';}
+function spectralType(T){if(T>30000)return'O';if(T>10000)return'B';if(T>7500)return'A';if(T>6000)return'F';if(T>5200)return'G';if(T>3700)return'K';return'M';}
+function hzDist(L){return(Math.sqrt(L/1.1)*AU/1.496e11).toFixed(2);}
+
+function updateMetrics(){
+  const B_G=meanC*300,B_T=B_G*1e-4,rhoSI=2e-4*(1+meanC);
+  const cs=Math.sqrt(5/3*1.38e-23*surfTK/1.67e-27)/1e3;
+  const vA=B_T/Math.sqrt(4*Math.PI*1e-7*Math.max(rhoSI,1e-12))/1e3;
+  const beta=2*4*Math.PI*1e-7*1e4/Math.max(B_T*B_T,1e-20);
+  const spec=spectralType(surfTK),hz=hzDist(lumSun);
+  $('tT').textContent=fmtK(surfTK);$('tTc').textContent=fmtK(coreTK);
+  $('tL').textContent=lumSun.toFixed(3)+'L☉';$('tM').textContent=(massKg/1.99e30).toFixed(3)+'M☉';
+  $('tE').textContent=eBal.toFixed(3);$('tE').style.color=eBal>1.15?'#ff5533':eBal<.85?'#44ff88':'#ffaa00';
+  $('tTime').textContent=simTime.toFixed(3);$('tFPS').textContent=fps;
+  $('mTs').textContent=fmtK(surfTK);$('mTc').textContent=fmtK(coreTK);
+  $('mMass').textContent=fmtM(massKg);$('mLum').textContent=lumSun.toFixed(4)+' L☉';
+  $('mDens').textContent=(meanRho*1410).toFixed(0)+' kg/m³';$('mSpec').textContent=spec+'-type';$('mHz').textContent=hz+' AU';
+  $('mEb').textContent=eBal.toFixed(4);$('mEb').className='mv '+(eBal>1.15?'hot':eBal<.85?'cool':'warn');
+  $('mCol').textContent=totalCol;$('mTime').textContent=simTime.toFixed(3);$('mStep').textContent=simStep;
+  function pset(id,val,cls){$(id).textContent=val;$(id).className='pv '+(cls||'');}
+  pset('pvT',fmtK(surfTK),surfTK>7500?'hot':surfTK<4500?'cool':'warm');
+  pset('pvTC',fmtK(coreTK*.002),'hot');
+  pset('pvB',B_G.toFixed(0),B_G>200?'hot':B_G>50?'warm':'');
+  pset('pvCs',cs.toFixed(1));
+  pset('pvVa',vA>9999?'>9k':vA.toFixed(1),vA>1000?'hot':'');
+  pset('pvBeta',beta>999?'>999':beta.toFixed(2),beta<1?'hot':beta<10?'warm':'cool');
+  pset('pvL',lumSun.toFixed(3),lumSun>2?'hot':lumSun<.5?'cool':'warm');
+  pset('pvSp',spec,spec==='O'||spec==='B'?'hot':spec==='K'||spec==='M'?'cool':'warm');
+  const reg=flareOn?'FLARE':cmeActive?'CME':eBal>1.15?'RUNAWAY':eBal<.85?'DAMPED':meanC>.55?'COHERENT':'DIFFUSE';
+  pset('pvReg',reg,reg==='RUNAWAY'||reg==='FLARE'||reg==='CME'?'hot':reg==='DAMPED'?'cool':reg==='COHERENT'?'warn':'');
+  const rs={RUNAWAY:'#ff5533',FLARE:'#ffcc44',CME:'#ffaa44',COHERENT:'#88aaff',DAMPED:'#88ff88',DIFFUSE:'#8a7040'};
+  const rbc={RUNAWAY:'#ff2200',FLARE:'#ff8800',CME:'#ff6600',COHERENT:'#4466ff',DAMPED:'#44aa44',DIFFUSE:'#3a3020'};
+  const b=$('badge');b.textContent=reg;b.style.color=rs[reg]||rs.DIFFUSE;b.style.borderColor=rbc[reg]||rbc.DIFFUSE;
+}
+function drawSpark(id,data,col,ref){
+  const c=$(id);if(!c||data.length<2)return;
+  const dpr=Math.min(window.devicePixelRatio,2);c.width=(c.offsetWidth||200)*dpr;c.height=26*dpr;
+  const cx=c.getContext('2d'),mn=Math.min(...data),mx=Math.max(...data)||mn+.001;
+  cx.strokeStyle=col;cx.lineWidth=1.5;cx.beginPath();
+  for(let i=0;i<data.length;i++){const x=i/(data.length-1)*c.width,y=c.height-(data[i]-mn)/(mx-mn)*c.height*.82-c.height*.06;i===0?cx.moveTo(x,y):cx.lineTo(x,y);}
+  cx.stroke();
+  if(ref!==undefined){const y=c.height-(ref-mn)/(mx-mn)*c.height*.82-c.height*.06;cx.strokeStyle='rgba(255,60,0,.4)';cx.setLineDash([3,3]);cx.lineWidth=1;cx.beginPath();cx.moveTo(0,y);cx.lineTo(c.width,y);cx.stroke();cx.setLineDash([]);}
+  cx.fillStyle=col;cx.font=`${7*dpr}px Courier New`;cx.fillText(data[data.length-1].toFixed?data[data.length-1].toFixed(2):data[data.length-1],2,c.height-2);
+}
+function drawHeatmap(id,data,fn){
+  const c=$(id);if(!c||!data)return;
+  const W=c.offsetWidth||80,H=32,dpr=Math.min(window.devicePixelRatio,2);
+  c.width=W*dpr;c.height=H*dpr;
+  const cx=c.getContext('2d'),img=cx.createImageData(W*dpr,H*dpr);
+  for(let px=0;px<W*dpr;px++){
+    const lo=clamp(Math.floor(px/(W*dpr)*TEX_W),0,TEX_W-1);
+    const[r,g,b]=fn(lo);
+    for(let py=0;py<H*dpr;py++){const ii=(py*(W*dpr)+px)*4;img.data[ii]=r;img.data[ii+1]=g;img.data[ii+2]=b;img.data[ii+3]=255;}
+  }
+  cx.putImageData(img,0,0);
+}
+function updateUI(){
+  updateMetrics();
+  drawSpark('skT',hT,'#ff8844');drawSpark('skL',hL,'#ffcc44');drawSpark('skC',hC,'#44aaff');
+  drawSpark('skE',hE,'#44ff88',1.15);drawSpark('skCo',hCo,'#ff4400');
+  const dm=P.displayMode;
+  const hmFn=lo=>{
+    if(dm===1){const n=clamp((rbT0[lo*4]+8)/16,0,1);return n<.33?[Math.round(n/.33*10),0,Math.round(n/.33*56+56)]:n<.66?[0,Math.round((n-.33)/.33*115),Math.round(249-(n-.33)/.33*249)]:[0,Math.round(115+(n-.66)/.34*140),255];}
+    if(dm===2){const t=clamp(rbT1[lo*4],0,1);return t<.2?[Math.round(t/.2*140),0,0]:t<.45?[Math.round(140+(t-.2)/.25*110),Math.round((t-.2)/.25*56),0]:t<.7?[255,Math.round(56+(t-.45)/.25*135),0]:t<.88?[255,Math.round(191+(t-.7)/.18*57),0]:[255,255,Math.round((t-.88)/.12*255)];}
+    if(dm===3){const n=clamp(rbT0[lo*4+2]/7,0,1);return n<.5?[Math.round(n*2*25),Math.round(n*2*192),Math.round(100+n*2*155)]:[Math.round((n-.5)*2*115),Math.round(255-(n-.5)*2*50),Math.round(255-(n-.5)*2*255)];}
+    if(dm===4){const c=clamp(rbT1[lo*4+1],0,1);return c<.35?[Math.round(235*(1-c/.35)),0,Math.round(115*(1-c/.35))]:c<.7?[5,Math.round(20+(c-.35)/.35*171),Math.round(38*(1-(c-.35)/.35))]:[Math.round(13+(c-.7)/.3*165),Math.round(191+(c-.7)/.3*64),Math.round((c-.7)/.3*76)];}
+    if(dm===5){const t=((rbT0[lo*4+3]+Math.PI)/(2*Math.PI));return[[10,5,250],[0,235,185],[250,235,5],[250,70,5],[210,5,235]][clamp(Math.floor(t*5),0,4)];}
+    if(dm===6){const v=rbT1[lo*4+3];return v>0?[0,Math.round(clamp(v*3,0,1)*220),Math.round(clamp(v*3,0,1)*250)]:[Math.round(clamp(-v*3,0,1)*154),0,Math.round(clamp(-v*3,0,1)*250)];}
+    if(dm===7){const n=clamp(rbT0[lo*4+1]*rbT0[lo*4+1]*.49,0,1);return n<.2?[Math.round(n/.2*46),0,Math.round(n/.2*89)]:n<.5?[Math.round(46+(n-.2)/.3*145),0,Math.round(89+(n-.2)/.3*51)]:n<.75?[Math.round(191+(n-.5)/.25*64),Math.round((n-.5)/.25*64),Math.round(140*(1-(n-.5)/.25))]:[255,Math.round(64+(n-.75)/.25*191),Math.round((n-.75)/.25*255)];}
+    const t=clamp(rbT1[lo*4],0,1);return t<.25?[Math.round(t/.25*153),0,0]:t<.5?[Math.round(153+(t-.25)/.25*102),0,0]:t<.75?[255,Math.round((t-.5)/.25*255),0]:[255,255,Math.round((t-.75)/.25*255)];
+  };
+  const lblMap=['T surface','P surface','T surface','ρ surface','C surface','φ surface','ω surface','E surface'];
+  $('hmTlbl').textContent=lblMap[dm]||'surface';
+  drawHeatmap('hmT',rbT1,hmFn);
+  drawHeatmap('hmC',rbT1,lo=>{const c=clamp(rbT1[lo*4+1],0,1);return[Math.round((1-c)*13),Math.round(c*244),Math.round((1-c)*89)];});
+  drawHeatmap('hmP',rbT0,lo=>{const p=rbT0[lo*4];const n=clamp((p+8)/16,0,1);return n<.33?[Math.round(n/.33*255),0,0]:n<.66?[255,Math.round((n-.33)/.33*255),0]:[255,255,Math.round((n-.66)/.34*255)];});
+}
+
+// ═══════════════════════════════════════════════════════
+// CSV
+// ═══════════════════════════════════════════════════════
+$('bCSV').addEventListener('click',()=>{
+  if(!csvLog.length){notify('No data yet');return;}
+  try{
+    const cols='step,t_sim,T_surf_K,T_core_K,L_Lsun,M_Msun,C_mean,rho_mean,T_norm,E_balance,collapses_total,B_gauss,cs_km_s,spectral_type,hz_dist_AU,flare_active,cme_active,sunspot_active,fps';
+    const rows=csvLog.map(r=>[r.step,r.t.toFixed(4),r.Tsurf.toFixed(1),r.Tcore.toFixed(0),r.L.toFixed(4),(r.M/1.99e30).toFixed(4),r.C.toFixed(4),r.rho.toFixed(4),r.T.toFixed(4),r.E.toFixed(4),r.col,r.B.toFixed(1),r.cs.toFixed(1),r.spec,r.hz,r.flare,r.cme,r.sunspot,r.fps].join(','));
+    const csv=cols+'\r\n'+rows.join('\r\n');
+    const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download='gpm_stellar_t'+simTime.toFixed(2)+'.csv';
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+    notify('⬇ '+csvLog.length+' rows exported');
+  }catch(e){console.error('CSV error:',e);notify('CSV failed — see console');}
+});
+
+// ═══════════════════════════════════════════════════════
+// SLIDERS
+// ═══════════════════════════════════════════════════════
+const SLIDERS=[
+  ['Ray','raySteps',0],['Trb','turbSpeed',2],['Gcon','granContrast',2],['Cg','coreGlow',2],
+  ['Exp','exposure',2],['Warp','warp',2],['Shell','shellSep',2],['CoreDef','coreDef',2],
+  ['FlareBr','flareBr',2],['CmeBr','cmeBr',2],['Corona','coronaOp',2],['Mag','magOp',2],
+  ['V','V',2],['K','K',2],['Bt','beta',3],['Pb','persist',3],['Ct','ct',2],
+  ['Vis','viscosity',3],['Rx','relax',3],['Ch','coreHeat',3],['Cf','convFlux',3],
+  ['Ti','turbInject',3],['Pm','pMode',4],['H','H',2],['Sl','radLoss',3],
+  ['Sbc','sbCool',3],['Dr','diffRot',5],['Dt','dt',4],['Sub','subSteps',0]
+];
+SLIDERS.forEach(([sid,key,dec])=>{
+  const inp=$('s'+sid),vEl=$('v'+sid);if(!inp)return;
+  inp.addEventListener('input',()=>{P[key]=parseFloat(inp.value);if(vEl)vEl.textContent=P[key].toFixed(dec);});
+});
+$('sDm').addEventListener('change',e=>P.displayMode=parseInt(e.target.value));
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+    document.querySelectorAll('.tpane').forEach(x=>x.classList.remove('on'));
+    t.classList.add('on');$(t.dataset.t).classList.add('on');
+  });
+});
+function applyPreset(ps,msg){
+  Object.assign(P,ps);
+  SLIDERS.forEach(([sid,key,dec])=>{const inp=$('s'+sid),v=$('v'+sid);if(inp&&P[key]!==undefined){inp.value=P[key];if(v)v.textContent=P[key].toFixed(dec);}});
+  notify(msg);
+}
+$('bChaos').addEventListener('click',()=>applyPreset({convFlux:.10,coreHeat:.14,K:2.4,beta:.04,viscosity:.03,turbInject:.03,flareBr:1.6,cmeBr:1.6,sbCool:.025},'🔥 CHAOS'));
+$('bStable').addEventListener('click',()=>applyPreset({convFlux:.02,coreHeat:.04,K:1.2,beta:.22,viscosity:.02,turbInject:.002,flareBr:.8,cmeBr:1.0},'❄ STABLE'));
+$('bPulse').addEventListener('click',()=>applyPreset({pMode:.012,coreHeat:.14,convFlux:.08,beta:.08,flareBr:1.4,cmeBr:1.4},'⚡ PULSE'));
+$('bFl').addEventListener('click',()=>{flareLat=(Math.random()-.5)*Math.PI*.45;flareLon=Math.random()*Math.PI*2;flareOn=true;flareTimer=8;notify('⚡ Flare');});
+$('bCme').addEventListener('click',()=>{
+  let bestScore=-99,bestLo=0;
+  if(rbT0&&rbT1){for(let lo=0;lo<TEX_W;lo+=4){const sc=rbT0[lo*4]-rbT1[lo*4+1]*8;if(sc>bestScore){bestScore=sc;bestLo=lo;}}}
+  else bestLo=Math.floor(Math.random()*TEX_W);
+  cmeLon=((bestLo/TEX_W)*2*Math.PI)-Math.PI;cmeLat=(Math.random()-.5)*.6;
+  cmeHalfAngle=.55+Math.random()*.25;cmeR=.001;cmeAge=0;cmeActive=true;
+  notify('🌊 CME from lon='+((cmeLon*180/Math.PI).toFixed(0))+'°');
+});
+$('bSp').addEventListener('click',()=>{sunLat=(Math.random()-.5)*.35;sunLon=Math.random()*Math.PI*2;sunspotOn=true;sunAge=0;buildMagLoops();notify('● Sunspot');});
+$('bRst').addEventListener('click',()=>{
+  stopLoop();simStep=0;simTime=0;totalCol=0;hT=[];hL=[];hC=[];hE=[];hCo=[];csvLog=[];
+  flareOn=false;cmeActive=false;cmeR=0;sunspotOn=false;flareSmooth=0;
+  if(simReady){const{pt0,pt1}=buildInit();uploadFBO(gl2,fboA,pt0,pt1);uploadFBO(gl2,fboB,pt0,pt1);}
+  notify('↺ Reset');
+});
+
+// ═══════════════════════════════════════════════════════
+// LOOP
+// ═══════════════════════════════════════════════════════
+function startLoop(){
+  if(running)return;running=true;
+  $('bRun').textContent='■ STOP';$('bRun').className='tbtn stp';
+  const tick=()=>{if(!running)return;gpuStep();renderFrame();updateUI();rafId=requestAnimationFrame(tick);};
+  rafId=requestAnimationFrame(tick);
+}
+function stopLoop(){running=false;if(rafId)cancelAnimationFrame(rafId);$('bRun').textContent='▶ RUN';$('bRun').className='tbtn run';}
+$('bRun').addEventListener('click',()=>running?stopLoop():startLoop());
+$('bStep').addEventListener('click',()=>{stopLoop();gpuStep();renderFrame();updateUI();});
+
+// ═══════════════════════════════════════════════════════
+// CAMERA
+// ═══════════════════════════════════════════════════════
+const cw2=$('cw');
+cw2.addEventListener('mousedown',e=>{drag=true;lmx=e.clientX;lmy=e.clientY;});
+window.addEventListener('mouseup',()=>drag=false);
+window.addEventListener('mousemove',e=>{if(!drag)return;camTheta-=(e.clientX-lmx)*.008;camPhi=clamp(camPhi+(e.clientY-lmy)*.006,-1.3,1.3);lmx=e.clientX;lmy=e.clientY;});
+cw2.addEventListener('wheel',e=>{camDist=clamp(camDist*(1+e.deltaY*.001),1.2,10);e.preventDefault();},{passive:false});
+cw2.addEventListener('touchstart',e=>{drag=true;lmx=e.touches[0].clientX;lmy=e.touches[0].clientY;},{passive:true});
+cw2.addEventListener('touchend',()=>drag=false,{passive:true});
+cw2.addEventListener('touchmove',e=>{if(!drag)return;camTheta-=(e.touches[0].clientX-lmx)*.008;camPhi=clamp(camPhi+(e.touches[0].clientY-lmy)*.006,-1.3,1.3);lmx=e.touches[0].clientX;lmy=e.touches[0].clientY;},{passive:true});
+function resize(){if(!renderer)return;const W=cw2.clientWidth,H=Math.max(cw2.clientHeight,1);renderer.setSize(W,H,false);if(camera){camera.aspect=W/H;camera.updateProjectionMatrix();}}
+window.addEventListener('resize',resize);
+
+// ═══════════════════════════════════════════════════════
+// COVER
+// ═══════════════════════════════════════════════════════
+function buildCover(){
+  const cover=document.createElement('div');
+  cover.style.cssText='position:fixed;inset:0;background:#000;z-index:999;overflow-y:auto;display:flex;justify-content:center;padding:16px;';
+  cover.innerHTML=`<div style="max-width:820px;width:100%;font-family:Courier New,monospace;color:#e0c87a;padding-bottom:8px">
+  <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #2a1400;padding-bottom:12px;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+    <div><div style="font-size:24px;color:#ff9900;letter-spacing:.06em">⊙ GPM SOLAR SIMULATOR</div><div style="font-size:10px;color:#3a2808;letter-spacing:.18em;margin-top:3px">GRAVITATIONAL PRESSURE MODEL · PETERSON 2025</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <span style="font-size:10px;border:1px solid #44ff88;color:#44ff88;padding:3px 8px;letter-spacing:.1em">GPU · WebGL2</span>
+      <span style="font-size:10px;border:1px solid #ff6600;color:#ff9900;padding:3px 8px;letter-spacing:.1em">1.05M CELLS</span>
+      <span style="font-size:10px;border:1px solid #4466ff;color:#88aaff;padding:3px 8px;letter-spacing:.1em">32 SHELLS</span>
+    </div>
+  </div>
+  <div style="font-size:12px;color:#7a6030;line-height:1.8;margin-bottom:14px;border-left:2px solid #ff6600;padding-left:14px">
+    A GPU-accelerated stellar plasma simulator using the <span style="color:#ffcc44">Gravitational Pressure Model</span> — an oscillatory persistence framework where the star stabilises through a radial center-bias rather than Newtonian gravity. All 8 field variables evolve simultaneously across a 32×128×256 spherical grid. Mass is integrated from real density volumes. Flares and CMEs emerge spontaneously from coherence collapse cascades.
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px">
+    <div style="border:1px solid #1a1000;padding:10px"><div style="font-size:9px;letter-spacing:.2em;color:#ff6600;margin-bottom:8px">FIELD VARIABLES</div>${[['P','pressure wave amplitude'],['dP','pressure time derivative'],['ρ','local plasma density'],['φ','oscillatory phase field'],['T','normalised temperature'],['C','phase coherence [0–1]'],['B','buoyancy — convective lift'],['ω','vorticity — rotation']].map(([k,v])=>`<div style="display:flex;gap:8px;font-size:11px;line-height:2"><span style="color:#ffcc44;min-width:20px">${k}</span><span style="color:#4a3a18">${v}</span></div>`).join('')}</div>
+    <div style="border:1px solid #1a1000;padding:10px"><div style="font-size:9px;letter-spacing:.2em;color:#ff6600;margin-bottom:8px">ACTIVE PHYSICS</div>${[['Diff. rotation','equator faster than poles'],['Conv. transport','buoyancy lifts P upward'],['Flux tubes','suppress convection → spots'],['Rossby waves','planetary-scale oscillations'],['Granulation','photosphere surface boiling'],['SB cooling','T⁴ surface radiation loss'],['GPM persistence','core pressure stabilisation'],['Cascade collapse','C drop → chain flares']].map(([k,v])=>`<div style="font-size:11px;line-height:2"><span style="color:#ffcc44">${k}</span><span style="color:#4a3a18"> — ${v}</span></div>`).join('')}</div>
+    <div style="border:1px solid #1a1000;padding:10px"><div style="font-size:9px;letter-spacing:.2em;color:#ff6600;margin-bottom:8px">PHYSICAL OUTPUTS</div>${[['T_surf','photosphere temp (K)'],['T_core','core temperature (K)'],['L','luminosity (× L☉)'],['M','integrated mass (× M☉)'],['cs','sound speed (km/s)'],['vA','Alfvén speed (km/s)'],['β','plasma beta P/B²'],['HZ','habitable zone (AU)']].map(([k,v])=>`<div style="display:flex;gap:8px;font-size:11px;line-height:2"><span style="color:#ffcc44;min-width:40px">${k}</span><span style="color:#4a3a18">${v}</span></div>`).join('')}</div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+    <div style="border:1px solid #1a1000;padding:10px"><div style="font-size:9px;letter-spacing:.2em;color:#ff6600;margin-bottom:8px">DISPLAY MODES</div>${[['Natural','layered shells, granulation','#ff8844'],['Pressure','indigo → cyan → white','#0088ff'],['Temperature','black → red → yellow → white','#ff4400'],['Density','purple → teal → lime','#44ffaa'],['Coherence','magenta → black → green','#ff44aa'],['Phase φ','5-colour domain + wall lines','#aa44ff'],['Vorticity','violet(−) → black → yellow(+)','#ffee00'],['Field energy','black → violet → pink → white','#ff22cc']].map(([n,d,c])=>`<div style="display:flex;align-items:baseline;gap:8px;font-size:11px;line-height:2"><span style="color:${c};min-width:80px">${n}</span><span style="color:#3a2a10">${d}</span></div>`).join('')}</div>
+    <div style="border:1px solid #1a1000;padding:10px">
+      <div style="font-size:9px;letter-spacing:.2em;color:#ff6600;margin-bottom:8px">STELLAR REGIMES</div>
+      ${[['COHERENT','#88aaff','#4466ff','High C, ordered flow'],['DIFFUSE','#8a7040','#3a3020','Low energy, dispersed'],['RUNAWAY','#ff5533','#ff2200','E_bal > 1.15, heating'],['DAMPED','#88ff88','#44aa44','E_bal < 0.85, cooling'],['FLARE','#ffcc44','#ff8800','Cascade collapse burst'],['CME','#ffaa44','#ff6600','Ejection in progress']].map(([n,c,bc,d])=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:5px"><span style="border:1px solid ${bc};color:${c};font-size:9px;padding:2px 7px;white-space:nowrap">${n}</span><span style="font-size:11px;color:#3a2a10">${d}</span></div>`).join('')}
+      <div style="font-size:9px;letter-spacing:.2em;color:#ff6600;margin-top:10px;margin-bottom:8px">CONTROLS</div>
+      ${[['Drag / Scroll','orbit · zoom'],['⚡ Flare','manual flare injection'],['🌊 CME','launch from active region'],['● Sunspot','inject flux suppression'],['🔥 / ❄ / ⚡','chaos · stable · pulse presets'],['⬇ CSV','export full metric log']].map(([k,v])=>`<div style="font-size:11px;line-height:2"><span style="color:#ffcc44">${k}</span><span style="color:#3a2a10"> — ${v}</span></div>`).join('')}
+    </div>
+  </div>
+  <div style="border:1px solid #1a1000;padding:10px;margin-bottom:14px">
+    <div style="font-size:9px;letter-spacing:.2em;color:#ff6600;margin-bottom:8px">EMERGENT BEHAVIOURS</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px 24px">${[['Equatorial drift','phase bands shear faster at equator'],['Domain walls','bright lines where field regions collide'],['CME reflection','return arc — restoring force rebound'],['Sunspot suppression','dark patches from flux tube cooling'],['Convective plumes','buoyancy upwellings in natural mode'],['Tachocline ring','bright band at rN≈0.28 between zones'],['Spontaneous flares','cascade collapses without manual trigger'],['Mass redistribution','M☉ dips measurably after large CME']].map(([k,v])=>`<div style="font-size:11px;line-height:2"><span style="color:#ffcc44">${k}</span><span style="color:#3a2a10"> — ${v}</span></div>`).join('')}</div>
+  </div>
+  <div style="text-align:center">
+    <button id="btnLaunch" style="padding:12px 56px;background:transparent;border:1px solid #ff6600;color:#ff9900;font-family:Courier New,monospace;font-size:13px;letter-spacing:.22em;cursor:pointer">INITIALISE SIMULATION →</button>
+  </div>
+</div>`;
+  document.body.appendChild(cover);
+  document.getElementById('btnLaunch').addEventListener('click',()=>{
+    cover.style.display='none';
+    initThree();
+    if(!initGPU())notify('GPU init failed');
+    resize();
+    startLoop();
+  });
+}
+
+buildCover();
+</script>
+</body>
+</html>
