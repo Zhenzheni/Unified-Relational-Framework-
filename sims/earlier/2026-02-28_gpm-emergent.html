@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPM — Emergent Coherence Field</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background: #020508;
+  width: 100vw; height: 100vh;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+  cursor: crosshair;
+}
+#field-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#hud {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  width: 226px;
+  background: rgba(2,6,14,0.88);
+  border: 1px solid rgba(60,140,255,0.18);
+  padding: 13px 15px 11px;
+  color: rgba(70,150,255,0.65);
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  line-height: 1.0;
+  user-select: none;
+  pointer-events: auto;
+}
+#hud-title {
+  font-size: 9px;
+  letter-spacing: 0.22em;
+  color: rgba(100,180,255,0.9);
+  margin-bottom: 10px;
+  text-transform: uppercase;
+}
+.hud-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 0;
+  margin-bottom: 10px;
+}
+.hs-label { color: rgba(60,130,220,0.5); font-size: 9px; }
+.hs-val   { color: rgba(140,255,170,0.9); font-size: 9px; text-align: right; }
+.hs-viol  { color: rgba(255,80,40,0.9); }
+.hud-div {
+  border: none;
+  border-top: 1px solid rgba(60,140,255,0.12);
+  margin: 9px 0;
+}
+.sg { margin-bottom: 8px; }
+.sg-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  color: rgba(60,130,220,0.5);
+  margin-bottom: 3px;
+  letter-spacing: 0.05em;
+}
+.sg-row span { color: rgba(140,210,255,0.85); }
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%; height: 2px;
+  background: rgba(60,140,255,0.18);
+  outline: none; border-radius: 1px;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 9px; height: 9px;
+  border-radius: 50%;
+  background: rgba(80,170,255,0.85);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+input[type=range]::-webkit-slider-thumb:hover { background: rgba(100,210,255,1); }
+.hud-legend {
+  display: grid;
+  grid-template-columns: 8px 1fr;
+  gap: 4px 7px;
+  align-items: center;
+  font-size: 8.5px;
+  color: rgba(60,130,220,0.45);
+  letter-spacing: 0.04em;
+}
+.leg-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+}
+.hud-hint {
+  margin-top: 9px;
+  font-size: 8px;
+  color: rgba(60,130,220,0.3);
+  line-height: 1.7;
+  letter-spacing: 0.05em;
+}
+</style>
+</head>
+<body>
+<canvas id="field-canvas"></canvas>
+
+<div id="hud">
+  <div id="hud-title">GPM · Coherence Field</div>
+
+  <div class="hud-stats">
+    <span class="hs-label">NODES</span>      <span class="hs-val" id="hv-nodes">0</span>
+    <span class="hs-label">MAX |P|</span>    <span class="hs-val" id="hv-maxp">0.000</span>
+    <span class="hs-label">VIOLATIONS</span> <span class="hs-val hs-viol" id="hv-viol">0</span>
+    <span class="hs-label">FRAME</span>      <span class="hs-val" id="hv-frame">0</span>
+  </div>
+
+  <hr class="hud-div">
+
+  <div class="sg">
+    <div class="sg-row">NONLINEARITY <span id="lv-nl">0.18</span></div>
+    <input type="range" id="sl-nl" min="0" max="0.5" step="0.005" value="0.18">
+  </div>
+  <div class="sg">
+    <div class="sg-row">DAMPING <span id="lv-damp">0.006</span></div>
+    <input type="range" id="sl-damp" min="0.001" max="0.04" step="0.001" value="0.006">
+  </div>
+  <div class="sg">
+    <div class="sg-row">COH. THRESHOLD <span id="lv-cth">0.45</span></div>
+    <input type="range" id="sl-cth" min="0.1" max="0.95" step="0.01" value="0.45">
+  </div>
+  <div class="sg">
+    <div class="sg-row">GRADIENT LIMIT <span id="lv-gl">0.28</span></div>
+    <input type="range" id="sl-gl" min="0.05" max="0.6" step="0.005" value="0.28">
+  </div>
+  <div class="sg">
+    <div class="sg-row">WAVE SPEED c <span id="lv-c">0.42</span></div>
+    <input type="range" id="sl-c" min="0.1" max="0.7" step="0.01" value="0.42">
+  </div>
+  <div class="sg">
+    <div class="sg-row">BG OSCILLATION <span id="lv-bg">0.006</span></div>
+    <input type="range" id="sl-bg" min="0" max="0.025" step="0.001" value="0.006">
+  </div>
+
+  <hr class="hud-div">
+
+  <div class="hud-legend">
+    <div class="leg-dot" style="background:#0a1830"></div><span>vacuum  P≈0</span>
+    <div class="leg-dot" style="background:#0d3878"></div><span>low coherence</span>
+    <div class="leg-dot" style="background:#1464c8"></div><span>coherent field</span>
+    <div class="leg-dot" style="background:#20c8f0"></div><span>phase-locked</span>
+    <div class="leg-dot" style="background:#e8f4ff"></div><span>shell boundary rₙ</span>
+    <div class="leg-dot" style="background:#f08020"></div><span>phase strain</span>
+    <div class="leg-dot" style="background:#f02010"></div><span>boundary violation</span>
+    <div class="leg-dot" style="background:#30ff80"></div><span>emergent node</span>
+  </div>
+
+  <div class="hud-hint">
+    CLICK · inject perturbation<br>
+    Mass emerges from coherence. No pre-declared sources.
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── GRID ─────────────────────────────────────────────────────────────────────
+const GW = 240, GH = 160;
+const N  = GW * GH;
+
+// Main canvas — fills viewport
+const canvas = document.getElementById('field-canvas');
+const ctx    = canvas.getContext('2d');
+
+// Offscreen canvas — grid resolution, pixel buffer drawn here then scaled up
+const off    = document.createElement('canvas');
+off.width    = GW;
+off.height   = GH;
+const octx   = off.getContext('2d');
+const imgData = octx.createImageData(GW, GH);
+const px      = imgData.data;
+
+let W, H;
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── FIELD ARRAYS ─────────────────────────────────────────────────────────────
+let P      = new Float32Array(N);
+let Pprev  = new Float32Array(N);
+let Pnext  = new Float32Array(N);
+let phase  = new Float32Array(N);
+
+// Phase circular-stats history
+const PH_LEN = 20;
+// Flatten phase history: phaseH[i*PH_LEN + k]
+const phaseH  = new Float32Array(N * PH_LEN);
+let   phIdx   = 0;
+
+const stiffness = new Float32Array(N).fill(1.0);
+const cohCount  = new Uint16Array(N);
+
+// ── PARAMS ───────────────────────────────────────────────────────────────────
+const PARAMS = { nl: 0.18, damp: 0.006, cth: 0.45, gl: 0.28, c: 0.42, bg: 0.006 };
+
+function bindSlider(id, key, lvId) {
+  const el = document.getElementById(id);
+  const lv = document.getElementById(lvId);
+  el.addEventListener('input', () => { PARAMS[key] = parseFloat(el.value); lv.textContent = el.value; });
+}
+bindSlider('sl-nl',   'nl',   'lv-nl');
+bindSlider('sl-damp', 'damp', 'lv-damp');
+bindSlider('sl-cth',  'cth',  'lv-cth');
+bindSlider('sl-gl',   'gl',   'lv-gl');
+bindSlider('sl-c',    'c',    'lv-c');
+bindSlider('sl-bg',   'bg',   'lv-bg');
+
+// ── EMERGENT NODES ───────────────────────────────────────────────────────────
+let nodes    = [];
+let nodeId   = 0;
+const BIRTH_FRAMES = 80;
+const MIN_DIST     = 14;
+
+// ── VIOLATIONS ───────────────────────────────────────────────────────────────
+let violations     = [];
+let totalViolations = 0;
+
+// ── INIT ─────────────────────────────────────────────────────────────────────
+function initField() {
+  for (let i = 0; i < N; i++) {
+    P[i]     = (Math.random() - 0.5) * 0.12;
+    Pprev[i] = (Math.random() - 0.5) * 0.12;
+    phase[i] = Math.random() * Math.PI * 2;
+  }
+}
+initField();
+
+// ── UTIL ─────────────────────────────────────────────────────────────────────
+function idx(x, y) {
+  return ((y + GH) % GH) * GW + ((x + GW) % GW);
+}
+
+function laplacian(x, y) {
+  const c = P[y * GW + x];
+  return P[idx(x+1,y)] + P[idx(x-1,y)] + P[idx(x,y+1)] + P[idx(x,y-1)] - 4*c;
+}
+
+function gradMag(x, y) {
+  const gx = (P[idx(x+1,y)] - P[idx(x-1,y)]) * 0.5;
+  const gy = (P[idx(x,y+1)] - P[idx(x,y-1)]) * 0.5;
+  return Math.sqrt(gx*gx + gy*gy);
+}
+
+function sigmoidC(p, thresh) {
+  return 1 / (1 + Math.exp(-10 * (Math.abs(p) - thresh)));
+}
+
+function phaseVar(i) {
+  let ss = 0, sc = 0;
+  const base = i * PH_LEN;
+  for (let k = 0; k < PH_LEN; k++) {
+    ss += Math.sin(phaseH[base + k]);
+    sc += Math.cos(phaseH[base + k]);
+  }
+  return 1 - Math.sqrt(ss*ss + sc*sc) / PH_LEN;
+}
+
+// ── FIELD STEP ───────────────────────────────────────────────────────────────
+let frame = 0;
+
+function stepField() {
+  const c2   = PARAMS.c * PARAMS.c;
+  const damp = PARAMS.damp;
+  const nl   = PARAMS.nl;
+  const gl   = PARAMS.gl;
+  const cth  = PARAMS.cth;
+  const bg   = PARAMS.bg * Math.sin(frame * 0.011);
+
+  phIdx = (phIdx + 1) % PH_LEN;
+
+  for (let y = 1; y < GH-1; y++) {
+    for (let x = 1; x < GW-1; x++) {
+      const i  = y * GW + x;
+      const pi = P[i];
+      const pp = Pprev[i];
+      const st = stiffness[i];
+      const gm = gradMag(x, y);
+      const lap = laplacian(x, y);
+
+      // nonlinear self-focusing: amplify above half gradient limit, damp below
+      const nlTerm = gm > gl * 0.5
+        ? nl * pi * (gm / gl)
+        : -nl * 0.25 * pi;
+
+      let pn = 2*pi - pp + c2 * lap - damp * pi + nlTerm + bg;
+
+      // node stiffness freeze
+      if (st > 1.0) pn = pn / st + pi * (1 - 1/st);
+
+      // boundary violation → shock burst
+      if (gm > gl) {
+        pn -= pi * (gm - gl) * 0.5;
+        if (Math.random() < 0.0015) {
+          violations.push({ gx: x, gy: y, r: 0, maxR: 25 + Math.random()*20 });
+          totalViolations++;
+        }
+      }
+
+      pn = Math.max(-2.8, Math.min(2.8, pn));
+      Pnext[i] = pn;
+
+      // phase update + history
+      phase[i] += 0.07 * pn;
+      phaseH[i * PH_LEN + phIdx] = phase[i];
+
+      // coherence count
+      const C  = sigmoidC(pi, cth * 0.35);
+      const pv = phaseVar(i);
+      if (C > 0.5 && pv < 0.38) {
+        cohCount[i] = Math.min(cohCount[i] + 1, 500);
+      } else {
+        cohCount[i] = Math.max(cohCount[i] - 2, 0);
+      }
+
+      // node birth
+      if (cohCount[i] >= BIRTH_FRAMES) {
+        tryBorn(x, y);
+        cohCount[i] = 0;
+      }
+    }
+  }
+
+  // buffer swap
+  const tmp = Pprev; Pprev = P; P = Pnext; Pnext = tmp;
+
+  // node lifecycle
+  for (const n of nodes) {
+    const i = idx(Math.round(n.gx), Math.round(n.gy));
+    const C = sigmoidC(P[i], PARAMS.cth * 0.35);
+    if (n.dissolving || C < 0.12) {
+      n.dissolving = true;
+      n.strength   = Math.max(0, n.strength - 0.006);
+      stiffness[i] = Math.max(1.0, stiffness[i] - 0.03);
+    } else {
+      n.strength   = Math.min(1.0, n.strength + 0.004);
+      stiffness[i] = Math.min(4.0, stiffness[i] + 0.008);
+      n.cAge++;
+    }
+    n.age++;
+  }
+  nodes = nodes.filter(n => n.strength > 0);
+
+  // violation rings age
+  for (const v of violations) v.r += 1.1;
+  violations = violations.filter(v => v.r < v.maxR);
+
+  frame++;
+}
+
+function tryBorn(x, y) {
+  if (nodes.length >= 12) return;
+  for (const n of nodes) {
+    const dx = n.gx-x, dy = n.gy-y;
+    if (Math.sqrt(dx*dx+dy*dy) < MIN_DIST) return;
+  }
+  nodes.push({ gx: x, gy: y, age: 0, cAge: 0, strength: 0.01, dissolving: false, id: nodeId++ });
+}
+
+// ── RENDER ───────────────────────────────────────────────────────────────────
+let maxP = 0.1;
+
+function render() {
+  // 1. compute running max for normalization
+  let lMax = 0.05;
+  for (let i = 0; i < N; i++) {
+    const a = Math.abs(P[i]);
+    if (a > lMax) lMax = a;
+  }
+  maxP += (lMax - maxP) * 0.04;
+  const inv = 1.0 / maxP;
+
+  // 2. fill pixel buffer
+  for (let y = 0; y < GH; y++) {
+    for (let x = 0; x < GW; x++) {
+      const i    = y * GW + x;
+      const p    = P[i];
+      const pN   = p * inv;           // normalized -1..1
+      const pA   = Math.abs(pN);
+      const gm   = gradMag(x, y) * inv;
+      const cc   = cohCount[i] / BIRTH_FRAMES;  // 0..1
+      const ph   = ((phase[i] % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+
+      let r = 0, g = 0, b = 0;
+
+      if (gm > PARAMS.gl * inv * 0.85) {
+        // BOUNDARY VIOLATION — hot red/white
+        const t = Math.min(1, (gm - PARAMS.gl * inv * 0.85) / (PARAMS.gl * inv * 0.15 + 0.001));
+        r = Math.floor(200 + t * 55);
+        g = Math.floor(30  + t * 40);
+        b = Math.floor(10  + t * 10);
+      } else if (gm > PARAMS.gl * inv * 0.45 && pN > 0) {
+        // PHASE STRAIN / REDSHIFT — amber
+        const s = gm / (PARAMS.gl * inv + 0.001);
+        r = Math.floor(160 + s * 70);
+        g = Math.floor(50  + s * 90);
+        b = 8;
+      } else if (cc > 0.55) {
+        // HIGH COHERENCE ZONE — cyan bloom
+        const t = (cc - 0.55) / 0.45;
+        r = Math.floor(8   + t * 24);
+        g = Math.floor(110 + t * 110);
+        b = Math.floor(160 + t * 80);
+      } else {
+        // BASE FIELD — luminance from amplitude, hue from phase
+        // positive: blue-cyan  |  negative: deep indigo
+        const lum = Math.pow(pA, 0.55);  // gamma lift so dim regions show
+        if (pN >= 0) {
+          const phBlend = 0.5 + 0.5 * Math.cos(ph);  // 0..1
+          r = Math.floor(lum * (14  + phBlend * 20));
+          g = Math.floor(lum * (60  + phBlend * 60));
+          b = Math.floor(lum * (180 + phBlend * 60) + 12);
+        } else {
+          r = Math.floor(lum * 18);
+          g = Math.floor(lum * 10);
+          b = Math.floor(lum * 90 + 10);
+        }
+      }
+
+      // shell ring overlay — concentric halos around each node
+      for (const n of nodes) {
+        if (n.strength < 0.1) continue;
+        const dx = x - n.gx, dy = y - n.gy;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < 1 || dist > 55) continue;
+        const lam = 7 + 3 * n.strength;
+        const sp  = (dist * 2 * Math.PI / lam) % (Math.PI * 2);
+        const onShell = Math.abs(Math.cos(sp)) > 0.86;
+        if (onShell) {
+          const sb = n.strength * 0.65;
+          r = Math.min(255, r + Math.floor(sb * 160));
+          g = Math.min(255, g + Math.floor(sb * 185));
+          b = Math.min(255, b + Math.floor(sb * 200));
+        }
+      }
+
+      const pi4 = i * 4;
+      px[pi4]   = Math.min(255, r);
+      px[pi4+1] = Math.min(255, g);
+      px[pi4+2] = Math.min(255, b);
+      px[pi4+3] = 255;
+    }
+  }
+
+  // 3. put pixels on offscreen canvas, then drawImage scaled to main canvas
+  octx.putImageData(imgData, 0, 0);
+  ctx.drawImage(off, 0, 0, W, H);
+
+  // 4. violation shock rings — drawn in screen space
+  for (const v of violations) {
+    const alpha = Math.max(0, (1 - v.r / v.maxR)) * 0.65;
+    const sx = (v.gx / GW) * W;
+    const sy = (v.gy / GH) * H;
+    const sr = (v.r / GW)  * W;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,70,20,${alpha})`;
+    ctx.lineWidth   = (1 - v.r / v.maxR) * 2 + 0.3;
+    ctx.stroke();
+  }
+
+  // 5. node glyphs — directly on main canvas
+  const t = frame * 0.04;
+  for (const n of nodes) {
+    const sx     = (n.gx / GW) * W;
+    const sy     = (n.gy / GH) * H;
+    const pulse  = 0.5 + 0.5 * Math.sin(n.cAge * 0.035 + n.id);
+    const alpha  = n.strength;
+    const radius = (3 + pulse * 2.5) * (W / 900);
+
+    // outer glow ring
+    const outerR = radius * 3.5;
+    const grd = ctx.createRadialGradient(sx, sy, radius * 0.5, sx, sy, outerR);
+    grd.addColorStop(0,   `rgba(40,255,100,${alpha * 0.35})`);
+    grd.addColorStop(1,   `rgba(40,255,100,0)`);
+    ctx.beginPath();
+    ctx.arc(sx, sy, outerR, 0, Math.PI * 2);
+    ctx.fillStyle = grd;
+    ctx.fill();
+
+    // core dot
+    ctx.beginPath();
+    ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(60,255,120,${alpha * 0.95})`;
+    ctx.fill();
+
+    // label
+    if (alpha > 0.35) {
+      ctx.font = `${Math.floor(9 * W/900) + 9}px Courier New`;
+      ctx.fillStyle = `rgba(100,255,150,${alpha * 0.65})`;
+      ctx.fillText(`N${n.id}`, sx + radius + 3, sy - 2);
+    }
+  }
+}
+
+// ── HUD UPDATE ───────────────────────────────────────────────────────────────
+let lastHUD = 0;
+function updateHUD() {
+  if (frame - lastHUD < 10) return;
+  lastHUD = frame;
+  document.getElementById('hv-nodes').textContent = nodes.length;
+  document.getElementById('hv-maxp').textContent  = maxP.toFixed(3);
+  document.getElementById('hv-viol').textContent  = totalViolations;
+  document.getElementById('hv-frame').textContent = frame;
+}
+
+// ── INPUT ────────────────────────────────────────────────────────────────────
+function inject(cx, cy) {
+  const gx = Math.floor((cx / W) * GW);
+  const gy = Math.floor((cy / H) * GH);
+  const R  = 6;
+  for (let dy = -R; dy <= R; dy++) {
+    for (let dx = -R; dx <= R; dx++) {
+      const d = Math.sqrt(dx*dx + dy*dy);
+      if (d <= R) {
+        const ii = idx(gx+dx, gy+dy);
+        const amp = (1 - d/R) * 1.4;
+        P[ii]     += amp;
+        Pprev[ii] += amp * 0.75;
+      }
+    }
+  }
+}
+
+canvas.addEventListener('mousedown', e => inject(e.clientX, e.clientY));
+canvas.addEventListener('mousemove', e => { if (e.buttons > 0) inject(e.clientX, e.clientY); });
+canvas.addEventListener('touchstart', e => { inject(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, { passive: false });
+canvas.addEventListener('touchmove',  e => { inject(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, { passive: false });
+
+// ── LOOP ─────────────────────────────────────────────────────────────────────
+function loop() {
+  stepField();
+  stepField();
+  render();
+  updateHUD();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

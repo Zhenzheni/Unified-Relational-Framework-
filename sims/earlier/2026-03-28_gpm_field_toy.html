@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPM Field Toy</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #05060a;
+  color: #c8cad0;
+  font-family: 'Space Mono', monospace;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+}
+
+canvas {
+  display: block;
+  position: absolute;
+  top: 0; left: 0;
+  cursor: crosshair;
+}
+
+.ui-overlay {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.title-bar {
+  position: absolute;
+  top: 20px; left: 24px;
+  pointer-events: auto;
+}
+
+.title-bar h1 {
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 22px;
+  color: #e8e4f0;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+  text-shadow: 0 0 30px rgba(120,100,255,0.3);
+}
+
+.title-bar p {
+  font-size: 10px;
+  color: #6a6d78;
+  letter-spacing: 1px;
+}
+
+.controls {
+  position: absolute;
+  bottom: 20px; left: 24px;
+  pointer-events: auto;
+  display: flex;
+  gap: 20px;
+  align-items: flex-end;
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.control-group label {
+  font-size: 9px;
+  color: #6a6d78;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.control-group input[type="range"] {
+  -webkit-appearance: none;
+  width: 120px;
+  height: 3px;
+  background: #1a1c24;
+  border-radius: 2px;
+  outline: none;
+}
+
+.control-group input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  background: #7868e6;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(120,104,230,0.5);
+}
+
+.info-panel {
+  position: absolute;
+  bottom: 20px; right: 24px;
+  pointer-events: auto;
+  text-align: right;
+}
+
+.info-panel .metric {
+  font-size: 10px;
+  color: #4a4d58;
+  letter-spacing: 1px;
+  margin-bottom: 3px;
+}
+
+.info-panel .metric span {
+  color: #8878e6;
+  font-weight: 700;
+}
+
+.mode-toggle {
+  position: absolute;
+  top: 20px; right: 24px;
+  pointer-events: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.mode-btn {
+  background: rgba(20,22,30,0.8);
+  border: 1px solid #2a2d38;
+  color: #6a6d78;
+  font-family: 'Space Mono', monospace;
+  font-size: 10px;
+  padding: 6px 12px;
+  cursor: pointer;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  transition: all 0.3s;
+}
+
+.mode-btn.active {
+  border-color: #7868e6;
+  color: #c8b8ff;
+  box-shadow: 0 0 15px rgba(120,104,230,0.2);
+}
+
+.mode-btn:hover {
+  border-color: #5848c6;
+  color: #a898f6;
+}
+
+.hint {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: 'Syne', sans-serif;
+  font-size: 14px;
+  color: #3a3d48;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  animation: pulse-hint 3s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes pulse-hint {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.7; }
+}
+
+.hint.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<canvas id="field"></canvas>
+
+<div class="ui-overlay">
+  <div class="title-bar">
+    <h1>GPM Field</h1>
+    <p>+1 &middot; −1 &middot; everything in between</p>
+  </div>
+
+  <div class="mode-toggle">
+    <button class="mode-btn active" data-mode="pressure">Pressure</button>
+    <button class="mode-btn" data-mode="coherence">Coherence</button>
+    <button class="mode-btn" data-mode="velocity">Velocity</button>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>Frequency</label>
+      <input type="range" id="freq" min="0.5" max="8" step="0.1" value="2.5">
+    </div>
+    <div class="control-group">
+      <label>Coupling λ</label>
+      <input type="range" id="lambda" min="0.01" max="1" step="0.01" value="0.15">
+    </div>
+    <div class="control-group">
+      <label>Sources</label>
+      <input type="range" id="sources" min="1" max="6" step="1" value="3">
+    </div>
+    <div class="control-group">
+      <label>Damping</label>
+      <input type="range" id="damping" min="0" max="0.99" step="0.01" value="0.2">
+    </div>
+  </div>
+
+  <div class="info-panel">
+    <div class="metric">field energy: <span id="energy">0.00</span></div>
+    <div class="metric">coherence: <span id="coh">0.00</span></div>
+    <div class="metric">peak radius: <span id="rpeak">0.00</span></div>
+    <div class="metric">sources: <span id="nsrc">3</span></div>
+  </div>
+
+  <div class="hint" id="hint">click to place pressure sources</div>
+</div>
+
+<script>
+const canvas = document.getElementById('field');
+const ctx = canvas.getContext('2d');
+
+let W, H;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// State
+let sources = [];
+let mode = 'pressure';
+let time = 0;
+let interacted = false;
+
+// Controls
+const freqSlider = document.getElementById('freq');
+const lambdaSlider = document.getElementById('lambda');
+const sourcesSlider = document.getElementById('sources');
+const dampingSlider = document.getElementById('damping');
+
+// Mode buttons
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    mode = btn.dataset.mode;
+  });
+});
+
+// Click to add sources
+canvas.addEventListener('click', (e) => {
+  const maxSources = parseInt(sourcesSlider.value);
+  if (sources.length >= maxSources) {
+    sources.shift(); // remove oldest
+  }
+  sources.push({
+    x: e.clientX,
+    y: e.clientY,
+    birth: time,
+    strength: 1.0,
+    phase: Math.random() * Math.PI * 2
+  });
+  interacted = true;
+  document.getElementById('hint').classList.add('hidden');
+});
+
+// Drag to move last source
+let dragging = false;
+canvas.addEventListener('mousedown', () => { dragging = true; });
+canvas.addEventListener('mouseup', () => { dragging = false; });
+canvas.addEventListener('mousemove', (e) => {
+  if (dragging && sources.length > 0) {
+    sources[sources.length - 1].x = e.clientX;
+    sources[sources.length - 1].y = e.clientY;
+  }
+});
+
+// Color maps
+function pressureColor(v) {
+  // v ranges from -1 to +1
+  // -1 = deep blue, 0 = near black, +1 = hot amber/white
+  if (v >= 0) {
+    const t = v;
+    const r = Math.floor(40 + 215 * t * t);
+    const g = Math.floor(20 + 80 * t * t * t);
+    const b = Math.floor(60 + 40 * t);
+    return `rgb(${r},${g},${b})`;
+  } else {
+    const t = -v;
+    const r = Math.floor(10 + 20 * t);
+    const g = Math.floor(15 + 60 * t * t);
+    const b = Math.floor(50 + 200 * t * t);
+    return `rgb(${r},${g},${b})`;
+  }
+}
+
+function coherenceColor(v) {
+  // v is 0 to 1 (squared amplitude)
+  const t = Math.sqrt(v);
+  const r = Math.floor(10 + 100 * t * t);
+  const g = Math.floor(8 + 220 * t * t * t);
+  const b = Math.floor(15 + 50 * t);
+  return `rgb(${r},${g},${b})`;
+}
+
+function velocityColor(v) {
+  // v is speed, mapped to warm colors
+  const t = Math.min(v * 3, 1);
+  const r = Math.floor(20 + 235 * t);
+  const g = Math.floor(10 + 100 * t * (1 - t * 0.5));
+  const b = Math.floor(30 + 30 * (1 - t));
+  return `rgb(${r},${g},${b})`;
+}
+
+// Field computation
+function computeField(px, py, t) {
+  if (sources.length === 0) return { pressure: 0, coherence: 0, vx: 0, vy: 0 };
+
+  const freq = parseFloat(freqSlider.value);
+  const lam = parseFloat(lambdaSlider.value);
+  const damp = parseFloat(dampingSlider.value);
+
+  let totalP = 0;
+  let gradX = 0, gradY = 0;
+
+  for (const src of sources) {
+    const dx = px - src.x;
+    const dy = py - src.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+    const age = (t - src.birth) * 0.01;
+    const envelope = src.strength * Math.exp(-damp * dist * 0.003);
+
+    // Oscillatory pressure field: P = envelope * cos(k*r - ω*t + φ)
+    const k = freq * 0.02;
+    const omega = freq * 0.5;
+    const phase = k * dist - omega * t * 0.03 + src.phase;
+    const P = envelope * Math.cos(phase) / (1 + dist * 0.005);
+
+    // Nonlinear saturation: P → P - λP³
+    const P_nl = P - lam * P * P * P;
+    totalP += P_nl;
+
+    // Gradient (for velocity)
+    const dP_dr = -envelope * (k * Math.sin(phase) + 0.005 * Math.cos(phase)) / ((1 + dist * 0.005) * (1 + dist * 0.005));
+    if (dist > 1) {
+      gradX += dP_dr * dx / dist;
+      gradY += dP_dr * dy / dist;
+    }
+  }
+
+  // Clamp
+  totalP = Math.max(-1, Math.min(1, totalP));
+
+  return {
+    pressure: totalP,
+    coherence: totalP * totalP,
+    vx: -gradX,
+    vy: -gradY,
+    speed: Math.sqrt(gradX * gradX + gradY * gradY)
+  };
+}
+
+// Rendering
+const CELL = 6; // pixel size of each computed cell
+
+function render() {
+  time++;
+
+  // Clear
+  ctx.fillStyle = '#05060a';
+  ctx.fillRect(0, 0, W, H);
+
+  if (sources.length === 0) {
+    requestAnimationFrame(render);
+    return;
+  }
+
+  const cols = Math.ceil(W / CELL);
+  const rows = Math.ceil(H / CELL);
+
+  let totalEnergy = 0;
+  let totalCoherence = 0;
+  let maxCoherence = 0;
+  let maxCohR = 0;
+  let centerX = 0, centerY = 0;
+  for (const s of sources) { centerX += s.x; centerY += s.y; }
+  centerX /= sources.length;
+  centerY /= sources.length;
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const px = col * CELL + CELL / 2;
+      const py = row * CELL + CELL / 2;
+
+      const field = computeField(px, py, time);
+
+      let color;
+      if (mode === 'pressure') {
+        color = pressureColor(field.pressure);
+      } else if (mode === 'coherence') {
+        color = coherenceColor(field.coherence);
+      } else {
+        color = velocityColor(field.speed);
+      }
+
+      ctx.fillStyle = color;
+      ctx.fillRect(col * CELL, row * CELL, CELL, CELL);
+
+      totalEnergy += field.pressure * field.pressure;
+      totalCoherence += field.coherence;
+
+      const distFromCenter = Math.sqrt((px - centerX) ** 2 + (py - centerY) ** 2);
+      if (field.coherence > maxCoherence) {
+        maxCoherence = field.coherence;
+        maxCohR = distFromCenter;
+      }
+    }
+  }
+
+  // Draw source markers
+  for (let i = 0; i < sources.length; i++) {
+    const s = sources[i];
+    const pulse = 0.5 + 0.5 * Math.sin(time * 0.08 + s.phase);
+
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 4 + pulse * 3, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(200,180,255,${0.4 + pulse * 0.3})`;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Outer ring
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 12 + pulse * 8, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(120,104,230,${0.1 + pulse * 0.1})`;
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+
+  // Draw Reuleaux triangle if 3 sources
+  if (sources.length === 3) {
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(120,104,230,0.08)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      const j = (i + 1) % 3;
+      ctx.moveTo(sources[i].x, sources[i].y);
+      ctx.lineTo(sources[j].x, sources[j].y);
+    }
+    ctx.stroke();
+  }
+
+  // Update info
+  const avgE = totalEnergy / (cols * rows);
+  const avgC = totalCoherence / (cols * rows);
+  document.getElementById('energy').textContent = avgE.toFixed(4);
+  document.getElementById('coh').textContent = avgC.toFixed(4);
+  document.getElementById('rpeak').textContent = (maxCohR * 0.01).toFixed(2);
+  document.getElementById('nsrc').textContent = sources.length;
+
+  requestAnimationFrame(render);
+}
+
+// Auto-seed with Reuleaux triangle
+function seedReuleaux() {
+  const cx = W / 2;
+  const cy = H / 2;
+  const R = Math.min(W, H) * 0.15;
+  for (let i = 0; i < 3; i++) {
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI / 3);
+    sources.push({
+      x: cx + R * Math.cos(angle),
+      y: cy + R * Math.sin(angle),
+      birth: 0,
+      strength: 1.0,
+      phase: i * 2 * Math.PI / 3
+    });
+  }
+  interacted = true;
+  document.getElementById('hint').classList.add('hidden');
+}
+
+// Start
+setTimeout(seedReuleaux, 800);
+requestAnimationFrame(render);
+</script>
+
+</body>
+</html>

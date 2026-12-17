@@ -51,3 +51,28 @@ Everything tossed in one place for sorting later. Speculative and derived work a
 - [Vortex Raft Lab](sims/vortex-raft-lab.html)
 - [What The Field Hides](sims/what-the-field-hides.html)
 - [Where The Void Goes](sims/where-the-void-goes.html)
+
+## Earlier sims (Nov 2025 to May 2026)
+- [2025-11-10_SPR-Insulator-Simulation.html](sims/earlier/2025-11-10_SPR-Insulator-Simulation.html) (2025-11-10)
+- [SPR Field](sims/earlier/2025-11-13_SPR-Field-Theory-Simulation---Enhanced-Visibility.html) (2025-11-13)
+- [Structural Persistence Model](sims/earlier/2025-11-23_S-Packet-Universe---GPU-Interactive.html) (2025-11-23)
+- [Solar Image Stitcher (placeholder, synthetic graphic)](sims/earlier/2025-12-10_Solar-Image-Stitcher.html) (2025-12-10)
+- [2026-02-27_FieldGLhtml.html](sims/earlier/2026-02-27_FieldGLhtml.html) (2026-02-27)
+- [Cloud Particle Field](sims/earlier/2026-02-28_cloud-particles.html) (2026-02-28)
+- [GPM — Emergent Coherence Field](sims/earlier/2026-02-28_gpm-emergent.html) (2026-02-28)
+- [Gravitational Pressure Model — Coherence Field](sims/earlier/2026-02-28_gpm-field.html) (2026-02-28)
+- [GPM — Emergent Coherence Field](sims/earlier/2026-02-28_gpm-sim.html) (2026-02-28)
+- [GPM · Canonical Field](sims/earlier/2026-02-28_gpm-v3.html) (2026-02-28)
+- [GPM Field Toy](sims/earlier/2026-03-28_gpm_field_toy.html) (2026-03-28)
+- [SPR/GPM Structural Persistence Field — Live Simulator](sims/earlier/2026-04-21_SPR_GPM_Field_Simulator.html) (2026-04-21)
+- [Reuleaux Field — Geometry Sandbox](sims/earlier/2026-05-17_reuleaux_sandbox.html) (2026-05-17)
+- [Reuleaux Field — Layered Sandbox](sims/earlier/2026-05-17_reuleaux_sandbox_v2.html) (2026-05-17)
+
+## SPR/GPM landing pages and 3D sim
+- [SPR/GPM Structural Persistence Field — 3D Live Simulator](sims/spr-gpm-site/SPR_GPM_Field_Simulator_3D.html) (2026-04-21)
+- [SPR/GPM — Structural Persistence at the Golden Ratio](sims/spr-gpm-site/index.html) (2026-04-21)
+- [SPR/GPM — Structural Persistence at the Golden Ratio](sims/spr-gpm-site/index_2.html) (2026-04-21)
+
+## Other odds and ends
+- [The Humpty Dumpty Report](other/2025-11-21_The-Humpty-Dumpty-Report---Visual.html) (2025-11-21)
+- [Vaelis](other/2026-01-23_Vaeliss-Character-Sheet.html) (2026-01-23)

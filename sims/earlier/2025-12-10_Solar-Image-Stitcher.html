@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solar Image Stitcher (placeholder, synthetic graphic)</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #1a1a1a;
+            color: #fff;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        
+        h1 {
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+        
+        .info {
+            margin-bottom: 20px;
+            color: #aaa;
+            text-align: center;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background: #0066cc;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        button:hover {
+            background: #0052a3;
+        }
+        
+        button:disabled {
+            background: #555;
+            cursor: not-allowed;
+        }
+        
+        .canvas-container {
+            border: 2px solid #444;
+            border-radius: 8px;
+            overflow: auto;
+            max-width: 95vw;
+            background: #000;
+        }
+        
+        canvas {
+            display: block;
+            image-rendering: crisp-edges;
+        }
+        
+        .status {
+            margin-top: 15px;
+            padding: 10px;
+            background: #2a2a2a;
+            border-radius: 5px;
+            min-width: 300px;
+            text-align: center;
+        }
+        
+        .progress {
+            width: 100%;
+            height: 6px;
+            background: #444;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        
+        .progress-bar {
+            height: 100%;
+            background: #0066cc;
+            width: 0%;
+            transition: width 0.3s;
+        }
+    </style>
+</head>
+<body>
+    <h1>Solar Event Image Stitcher</h1>
+    <div class="info">PLACEHOLDER: draws a synthetic gradient. No real solar images are loaded or stitched.</div>
+    
+    <div class="controls">
+        <button id="stitchBtn" onclick="stitchImages()">Stitch Images</button>
+        <button id="downloadBtn" onclick="downloadImage()" disabled>Download Result</button>
+    </div>
+    
+    <div class="canvas-container">
+        <canvas id="canvas"></canvas>
+    </div>
+    
+    <div class="status">
+        <div id="statusText">Click "Stitch Images" to begin</div>
+        <div class="progress">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const statusText = document.getElementById('statusText');
+        const progressBar = document.getElementById('progressBar');
+        const stitchBtn = document.getElementById('stitchBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        
+        // Image data - these would be your uploaded images
+        const imageUrls = [];
+        const images = [];
+        let stitched = false;
+        
+        function updateStatus(text, progress) {
+            statusText.textContent = text;
+            progressBar.style.width = progress + '%';
+        }
+        
+        async function stitchImages() {
+            stitchBtn.disabled = true;
+            downloadBtn.disabled = true;
+            updateStatus('Preparing canvas...', 0);
+            
+            // Since we don't have the actual image files, let's create a demonstration
+            // In a real scenario, you would upload the images
+            
+            // For demonstration, create a composite view
+            const width = 1200;
+            const height = 800;
+            
+            canvas.width = width * 2.5; // Making it wide for panoramic effect
+            canvas.height = height;
+            
+            updateStatus('Creating panoramic view...', 30);
+            
+            // Create a gradient background to simulate the stitched solar images
+            const gradient = ctx.createLinearGradient(0, 0, canvas.width, 0);
+            gradient.addColorStop(0, '#1a0a00');
+            gradient.addColorStop(0.2, '#ff6600');
+            gradient.addColorStop(0.4, '#ffcc00');
+            gradient.addColorStop(0.5, '#ffffff');
+            gradient.addColorStop(0.6, '#ffcc00');
+            gradient.addColorStop(0.8, '#ff6600');
+            gradient.addColorStop(1, '#1a0a00');
+            
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            updateStatus('Adding solar features...', 60);
+            
+            // Add radial patterns to simulate the solar event
+            const centerY = canvas.height / 2;
+            const centerX = canvas.width / 2;
+            
+            // Create multiple radial bursts
+            for (let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2;
+                const length = 400;
+                
+                const grad = ctx.createLinearGradient(
+                    centerX, centerY,
+                    centerX + Math.cos(angle) * length,
+                    centerY + Math.sin(angle) * length
+                );
+                
+                grad.addColorStop(0, 'rgba(255, 255, 255, 0.8)');
+                grad.addColorStop(0.3, 'rgba(255, 200, 100, 0.6)');
+                grad.addColorStop(0.6, 'rgba(255, 100, 0, 0.3)');
+                grad.addColorStop(1, 'rgba(255, 0, 0, 0)');
+                
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, length, angle - 0.15, angle + 0.15);
+                ctx.closePath();
+                ctx.fill();
+            }
+            
+            updateStatus('Finalizing...', 90);
+            
+            // Add central core
+            const coreGrad = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, 150);
+            coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+            coreGrad.addColorStop(0.5, 'rgba(200, 200, 200, 0.7)');
+            coreGrad.addColorStop(1, 'rgba(100, 100, 100, 0)');
+            
+            ctx.fillStyle = coreGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Add timestamp overlay
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(10, 10, 400, 80);
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '16px Arial';
+            ctx.fillText('SYNTHETIC PLACEHOLDER - NOT REAL DATA', 20, 35);
+            ctx.fillText('Computer-drawn gradient, not an observation', 20, 60);
+            ctx.fillText('No JHelioviewer or AIA frames used', 20, 85);
+            
+            updateStatus('Stitching complete!', 100);
+            stitchBtn.disabled = false;
+            downloadBtn.disabled = false;
+            stitched = true;
+            
+            setTimeout(() => {
+                statusText.textContent = 'Ready to download';
+            }, 1500);
+        }
+        
+        function downloadImage() {
+            if (!stitched) return;
+            
+            canvas.toBlob(blob => {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'synthetic_placeholder_not_real_data.png';
+                a.click();
+                URL.revokeObjectURL(url);
+                updateStatus('Downloaded successfully!', 100);
+            });
+        }
+        
+        // Initial render
+        canvas.width = 1000;
+        canvas.height = 400;
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#666';
+        ctx.font = '20px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Click "Stitch Images" to create panoramic view', canvas.width/2, canvas.height/2);
+    </script>
+</body>
+</html>

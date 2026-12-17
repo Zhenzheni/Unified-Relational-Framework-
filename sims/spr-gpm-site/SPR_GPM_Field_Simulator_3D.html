@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPR/GPM Structural Persistence Field — 3D Live Simulator</title>
+<meta name="description" content="3D interactive simulation of SPR/GPM coupled scalar-field dynamics with orbit camera, Field Equilibrium Mode detection, and data export.">
+<meta name="author" content="Christopher Peterson">
+<style>
+  :root {
+    --bg: #050814;
+    --bg-panel: rgba(12, 16, 36, 0.85);
+    --bg-panel-2: rgba(20, 25, 52, 0.85);
+    --text: #e8ecf7;
+    --text-muted: #8a93ad;
+    --text-dim: #5a6278;
+    --accent: #5dcaa5;
+    --accent-2: #378add;
+    --accent-3: #d85a30;
+    --accent-phi: #f0c878;
+    --border: rgba(255,255,255,0.08);
+    --mono: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #000;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #scene-root {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+  #scene-root canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+  }
+  .vignette {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,0.85) 100%);
+    z-index: 1;
+  }
+  .scanlines {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg, transparent 0, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 3px
+    );
+    z-index: 2;
+    mix-blend-mode: overlay;
+  }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+  .overlay > * { pointer-events: auto; }
+
+  header.hud {
+    position: fixed;
+    top: 20px; left: 24px;
+    z-index: 11;
+    max-width: 420px;
+  }
+  .eyebrow {
+    font-size: 10px; letter-spacing: 2.5px; text-transform: uppercase;
+    color: var(--accent); font-weight: 500;
+    margin: 0 0 6px;
+    font-family: var(--mono);
+    text-shadow: 0 0 10px rgba(93,202,165,0.4);
+  }
+  h1 {
+    font-size: clamp(18px, 2.2vw, 24px);
+    font-weight: 300;
+    margin: 0 0 6px;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+  h1 .phi {
+    font-style: italic;
+    font-family: 'Cambria', Georgia, serif;
+    color: var(--accent-phi);
+    font-weight: 400;
+    text-shadow: 0 0 14px rgba(240,200,120,0.5);
+  }
+  .byline {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin: 0;
+    font-family: var(--mono);
+  }
+  .byline a { color: var(--accent-2); text-decoration: none; }
+  .byline a:hover { text-decoration: underline; }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+
+  .controls {
+    position: fixed;
+    top: 20px; right: 24px;
+    z-index: 11;
+    width: 300px;
+  }
+  .controls .panel-title {
+    font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--text-muted);
+    font-family: var(--mono);
+    margin: 0 0 10px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .status-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 9px; padding: 2px 6px;
+    background: rgba(93,202,165,0.12);
+    border: 1px solid rgba(93,202,165,0.3);
+    border-radius: 3px;
+    color: var(--accent);
+    letter-spacing: 1px;
+  }
+  .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(93,202,165,0.6); }
+    50% { opacity: 0.5; box-shadow: 0 0 0 6px rgba(93,202,165,0); }
+  }
+
+  .ctrl-block { margin-bottom: 14px; }
+  .ctrl-block:last-child { margin-bottom: 0; }
+  .ctrl-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 5px;
+  }
+  .ctrl-label {
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-family: var(--mono);
+  }
+  .ctrl-val {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .ctrl-val.phi-hit {
+    color: var(--accent-phi);
+    text-shadow: 0 0 10px rgba(240,200,120,0.5);
+  }
+  .slider-wrap { position: relative; padding: 4px 0 14px; }
+  .phi-tick {
+    position: absolute; bottom: 0; left: 45.4%;
+    transform: translateX(-50%);
+    font-size: 9px;
+    color: var(--accent-phi);
+    font-family: Georgia, serif;
+    font-style: italic;
+  }
+  .phi-tick::before {
+    content: '';
+    position: absolute; bottom: 10px; left: 50%;
+    width: 1px; height: 8px;
+    background: var(--accent-phi);
+    box-shadow: 0 0 4px rgba(240,200,120,0.7);
+  }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 3px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 2px; outline: none; cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    background: var(--accent);
+    border-radius: 50%; cursor: pointer;
+    box-shadow: 0 0 0 2px rgba(93,202,165,0.2), 0 0 10px rgba(93,202,165,0.6);
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px;
+    background: var(--accent);
+    border-radius: 50%; cursor: pointer; border: none;
+    box-shadow: 0 0 0 2px rgba(93,202,165,0.2), 0 0 10px rgba(93,202,165,0.6);
+  }
+
+  .btn-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    margin-top: 4px;
+  }
+  .btn {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 10px;
+    font-family: var(--mono);
+    letter-spacing: 0.5px;
+    transition: all 0.15s;
+    text-align: left;
+  }
+  .btn:hover {
+    background: rgba(93,202,165,0.1);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn.phi-btn { border-color: rgba(240,200,120,0.3); }
+  .btn.phi-btn:hover {
+    background: rgba(240,200,120,0.1);
+    border-color: var(--accent-phi);
+    color: var(--accent-phi);
+  }
+  .btn.export {
+    border-color: rgba(55,138,221,0.3);
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 9px;
+    font-size: 11px;
+  }
+  .btn.export:hover {
+    background: rgba(55,138,221,0.12);
+    border-color: var(--accent-2);
+    color: var(--accent-2);
+  }
+
+  .readouts {
+    position: fixed;
+    bottom: 20px; left: 24px;
+    z-index: 11;
+    display: flex;
+    gap: 10px;
+  }
+  .readout {
+    min-width: 90px;
+  }
+  .readout .rd-label {
+    font-size: 9px; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--text-dim); margin: 0 0 3px;
+    font-family: var(--mono);
+  }
+  .readout .rd-val {
+    font-size: 18px; font-weight: 400; margin: 0;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+    color: var(--text);
+  }
+  .readout .rd-val.hi { color: var(--accent); text-shadow: 0 0 10px rgba(93,202,165,0.5); }
+
+  .plot-panel {
+    position: fixed;
+    bottom: 20px; right: 24px;
+    z-index: 11;
+    width: 340px;
+  }
+  .plot-panel .plot-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px;
+  }
+  .plot-title {
+    font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase;
+    color: var(--text-muted);
+    font-family: var(--mono);
+    margin: 0;
+  }
+  .plot-legend {
+    font-size: 10px;
+    font-family: var(--mono);
+    color: var(--text-dim);
+  }
+  #plot-canvas { width: 100%; height: 70px; display: block; }
+
+  .camera-hint {
+    position: fixed;
+    bottom: 130px; left: 50%;
+    transform: translateX(-50%);
+    z-index: 11;
+    font-size: 10px;
+    font-family: var(--mono);
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    opacity: 0.6;
+    pointer-events: none;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .corner-reg {
+    position: fixed;
+    width: 20px; height: 20px;
+    border: 1px solid var(--accent);
+    opacity: 0.35;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .corner-reg.tl { top: 12px; left: 12px; border-right: none; border-bottom: none; }
+  .corner-reg.tr { top: 12px; right: 12px; border-left: none; border-bottom: none; }
+  .corner-reg.bl { bottom: 12px; left: 12px; border-right: none; border-top: none; }
+  .corner-reg.br { bottom: 12px; right: 12px; border-left: none; border-top: none; }
+
+  .toast {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(12,16,36,0.95);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 14px 22px;
+    border-radius: 8px;
+    font-family: var(--mono);
+    font-size: 13px;
+    z-index: 100;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+    box-shadow: 0 0 30px rgba(93,202,165,0.3);
+    letter-spacing: 1px;
+  }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 700px) {
+    header.hud { top: 14px; left: 14px; max-width: 260px; }
+    .controls { display: none; } /* hide on mobile for now */
+    .readouts { bottom: 14px; left: 14px; gap: 6px; }
+    .readout { min-width: 70px; padding: 10px 12px; }
+    .plot-panel { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="scene-root"></div>
+<div class="vignette"></div>
+<div class="scanlines"></div>
+
+<div class="corner-reg tl"></div>
+<div class="corner-reg tr"></div>
+<div class="corner-reg bl"></div>
+<div class="corner-reg br"></div>
+
+<header class="hud">
+  <p class="eyebrow">SPR / GPM · 3D Field Simulator</p>
+  <h1>Structural persistence surface at <span class="phi">φ</span></h1>
+  <p class="byline">
+    Peterson · <a href="https://doi.org/10.5281/zenodo.19646938" target="_blank" rel="noopener">Gaia DR3 DOI</a>
+    · <a href="https://orcid.org/0009-0006-8422-2453" target="_blank" rel="noopener">ORCID</a>
+  </p>
+</header>
+
+<div class="controls panel">
+  <p class="panel-title">
+    control deck
+    <span class="status-chip"><span class="dot"></span>LIVE</span>
+  </p>
+
+  <div class="ctrl-block">
+    <div class="ctrl-head">
+      <span class="ctrl-label">detune δ<sub>P</sub>/δ<sub>E</sub></span>
+      <span class="ctrl-val phi-hit" id="ratio-val">1.618</span>
+    </div>
+    <div class="slider-wrap">
+      <input type="range" id="ratio" min="0.8" max="2.6" step="0.01" value="1.618">
+      <span class="phi-tick">φ</span>
+    </div>
+  </div>
+
+  <div class="ctrl-block">
+    <div class="ctrl-head">
+      <span class="ctrl-label">noise η</span>
+      <span class="ctrl-val" id="noise-val">0.012</span>
+    </div>
+    <input type="range" id="noise" min="0" max="0.05" step="0.001" value="0.012">
+  </div>
+
+  <div class="ctrl-block">
+    <div class="ctrl-head">
+      <span class="ctrl-label">coupling λ</span>
+      <span class="ctrl-val" id="lambda-val">1.00</span>
+    </div>
+    <input type="range" id="lambda" min="0.2" max="2.5" step="0.01" value="1.0">
+  </div>
+
+  <div class="ctrl-block">
+    <div class="ctrl-head">
+      <span class="ctrl-label">surface height</span>
+      <span class="ctrl-val" id="height-val">1.0</span>
+    </div>
+    <input type="range" id="height" min="0.2" max="2.5" step="0.05" value="1.0">
+  </div>
+
+  <div class="ctrl-block">
+    <div class="ctrl-head">
+      <span class="ctrl-label">auto-rotate</span>
+      <span class="ctrl-val" id="rot-val">on</span>
+    </div>
+    <input type="range" id="rot-speed" min="0" max="2" step="0.05" value="0.4">
+  </div>
+
+  <div class="btn-grid">
+    <button class="btn phi-btn" id="preset-phi">φ · FEM</button>
+    <button class="btn" id="reset-btn">⟲ reseed</button>
+    <button class="btn" id="preset-low">&lt; φ · over-sync</button>
+    <button class="btn" id="preset-high">&gt; φ · frozen</button>
+    <button class="btn export" id="export-btn">▼ export CSV · time series</button>
+  </div>
+</div>
+
+<div class="camera-hint">
+  drag to orbit · scroll to zoom · right-click to pan
+</div>
+
+<div class="readouts">
+  <div class="readout panel">
+    <p class="rd-label">persistence Π</p>
+    <p class="rd-val" id="stat-persistence">—</p>
+  </div>
+  <div class="readout panel">
+    <p class="rd-label">struct var</p>
+    <p class="rd-val" id="stat-variance">—</p>
+  </div>
+  <div class="readout panel">
+    <p class="rd-label">coh area %</p>
+    <p class="rd-val" id="stat-coherent">—</p>
+  </div>
+  <div class="readout panel">
+    <p class="rd-label">samples</p>
+    <p class="rd-val" id="stat-samples">0</p>
+  </div>
+</div>
+
+<div class="plot-panel panel">
+  <div class="plot-head">
+    <p class="plot-title">// persistence · time</p>
+    <span class="plot-legend" id="plot-legend">—</span>
+  </div>
+  <canvas id="plot-canvas"></canvas>
+</div>
+
+<div class="toast" id="toast">CSV EXPORTED</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/controls/OrbitControls.js"></script>
+<script>
+(function(){
+  'use strict';
+
+  // =============== SIMULATION CORE ===============
+  const N = 96; // grid side; smaller than 2D version because we're also rendering 3D mesh
+  let P = new Float32Array(N*N);
+  let E = new Float32Array(N*N);
+  let Pnew = new Float32Array(N*N);
+  let Enew = new Float32Array(N*N);
+
+  const phi = (1 + Math.sqrt(5))/2;
+  let ratio = phi;
+  let noise = 0.012;
+  let lambda = 1.0;
+  let heightScale = 1.0;
+  let rotSpeed = 0.4;
+  const omega = 0.9;
+  const D = 0.18;
+  const delta_E_base = 0.12;
+  const dt = 0.18;
+
+  // Time-series storage for CSV export
+  const csvRecords = []; // {t, ratio, noise, lambda, persistence, variance, coherent}
+  let simT = 0;
+
+  function reseed() {
+    for (let i = 0; i < N*N; i++) {
+      P[i] = (Math.random() - 0.5) * 0.3;
+      E[i] = (Math.random() - 0.5) * 0.3;
+    }
+    for (let b = 0; b < 7; b++) {
+      const cx = 15 + Math.random()*(N-30);
+      const cy = 15 + Math.random()*(N-30);
+      const r = 4 + Math.random()*6;
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const dx = x-cx, dy = y-cy;
+          const d2 = dx*dx + dy*dy;
+          if (d2 < r*r*3) {
+            const g = Math.exp(-d2/(r*r)) * 0.55;
+            P[y*N+x] += g * (Math.random() > 0.5 ? 1 : -1);
+            E[y*N+x] += g * (Math.random() > 0.5 ? 1 : -1);
+          }
+        }
+      }
+    }
+    history.length = 0;
+    persistence = 0;
+  }
+
+  function step() {
+    const delta_E = delta_E_base;
+    const delta_P = delta_E * ratio;
+    for (let y = 0; y < N; y++) {
+      const ym = (y - 1 + N) % N;
+      const yp = (y + 1) % N;
+      const rowY = y*N;
+      for (let x = 0; x < N; x++) {
+        const xm = (x - 1 + N) % N;
+        const xp = (x + 1) % N;
+        const idx = rowY + x;
+        const p = P[idx], e = E[idx];
+        const lp = P[rowY+xp] + P[rowY+xm] + P[yp*N+x] + P[ym*N+x] - 4*p;
+        const le = E[rowY+xp] + E[rowY+xm] + E[yp*N+x] + E[ym*N+x] - 4*e;
+        const pe = p*e;
+        const excP = lambda * (e - p*p*p) * 0.5 + 0.4*Math.tanh(pe);
+        const excE = lambda * (p - e*e*e) * 0.5 - 0.4*Math.tanh(pe);
+        const dP = omega * e - delta_P * p + excP + D * lp + (Math.random()-0.5) * noise;
+        const dE = -omega * p - delta_E * e + excE + D * le + (Math.random()-0.5) * noise;
+        let pn = p + dt * dP;
+        let en = e + dt * dE;
+        if (pn > 2) pn = 2; else if (pn < -2) pn = -2;
+        if (en > 2) en = 2; else if (en < -2) en = -2;
+        Pnew[idx] = pn;
+        Enew[idx] = en;
+      }
+    }
+    const tp = P; P = Pnew; Pnew = tp;
+    const te = E; E = Enew; Enew = te;
+  }
+
+  // =============== THREE.JS SCENE ===============
+  const sceneRoot = document.getElementById('scene-root');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x030512);
+  scene.fog = new THREE.FogExp2(0x030512, 0.025);
+
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 200);
+  camera.position.set(28, 22, 28);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+  sceneRoot.appendChild(renderer.domElement);
+
+  // OrbitControls
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.07;
+  controls.minDistance = 12;
+  controls.maxDistance = 80;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.4;
+  controls.target.set(0, 0, 0);
+
+  // Starfield background
+  function makeStars() {
+    const geom = new THREE.BufferGeometry();
+    const positions = [];
+    const colors = [];
+    const col = new THREE.Color();
+    for (let i = 0; i < 1600; i++) {
+      const r = 80 + Math.random()*60;
+      const theta = Math.random()*Math.PI*2;
+      const phiA = Math.acos(2*Math.random()-1);
+      positions.push(
+        r*Math.sin(phiA)*Math.cos(theta),
+        r*Math.sin(phiA)*Math.sin(theta),
+        r*Math.cos(phiA)
+      );
+      const tint = 0.6 + Math.random()*0.4;
+      col.setRGB(tint, tint, tint * (0.9 + Math.random()*0.15));
+      colors.push(col.r, col.g, col.b);
+    }
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.35, vertexColors: true,
+      sizeAttenuation: true,
+      transparent: true, opacity: 0.8,
+      depthWrite: false
+    });
+    return new THREE.Points(geom, mat);
+  }
+  scene.add(makeStars());
+
+  // Lighting
+  scene.add(new THREE.AmbientLight(0x303050, 0.5));
+  const keyLight = new THREE.DirectionalLight(0x80a0ff, 0.8);
+  keyLight.position.set(20, 25, 10);
+  scene.add(keyLight);
+  const fillLight = new THREE.DirectionalLight(0xff8060, 0.3);
+  fillLight.position.set(-15, 10, -15);
+  scene.add(fillLight);
+
+  // Baseplate - a subtle grid disk
+  const plateGeom = new THREE.CircleGeometry(22, 64);
+  const plateMat = new THREE.MeshBasicMaterial({
+    color: 0x0a1024, side: THREE.DoubleSide, transparent: true, opacity: 0.6
+  });
+  const plate = new THREE.Mesh(plateGeom, plateMat);
+  plate.rotation.x = -Math.PI/2;
+  plate.position.y = -0.05;
+  scene.add(plate);
+
+  // Grid helper
+  const grid = new THREE.GridHelper(40, 40, 0x1a2848, 0x0e1830);
+  grid.position.y = -0.02;
+  scene.add(grid);
+
+  // Field surface mesh
+  const planeSize = 20;
+  const planeGeom = new THREE.PlaneGeometry(planeSize, planeSize, N-1, N-1);
+  planeGeom.rotateX(-Math.PI/2);
+
+  // Vertex colors buffer
+  const colorsArr = new Float32Array(N*N*3);
+  planeGeom.setAttribute('color', new THREE.BufferAttribute(colorsArr, 3));
+
+  const surfaceMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    metalness: 0.15,
+    roughness: 0.55,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.0,
+    flatShading: false
+  });
+  // Custom shader patch to use vertex colors for emissive too (glow at coherent zones)
+  surfaceMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      'totalEmissiveRadiance = vColor * max(0.0, (vColor.g - 0.4) * 2.0);'
+    );
+  };
+
+  const surface = new THREE.Mesh(planeGeom, surfaceMat);
+  scene.add(surface);
+
+  // Wireframe overlay
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: 0x5dcaa5, wireframe: true, transparent: true, opacity: 0.08
+  });
+  const wire = new THREE.Mesh(planeGeom, wireMat);
+  scene.add(wire);
+
+  // Floating particle system above coherent cores
+  const MAX_PARTICLES = 400;
+  const particleGeom = new THREE.BufferGeometry();
+  const partPos = new Float32Array(MAX_PARTICLES * 3);
+  const partColor = new Float32Array(MAX_PARTICLES * 3);
+  const partSize = new Float32Array(MAX_PARTICLES);
+  particleGeom.setAttribute('position', new THREE.BufferAttribute(partPos, 3));
+  particleGeom.setAttribute('color', new THREE.BufferAttribute(partColor, 3));
+  particleGeom.setAttribute('size', new THREE.BufferAttribute(partSize, 1));
+
+  const partVertex = `
+    attribute float size;
+    varying vec3 vColor;
+    void main() {
+      vColor = color;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = size * (250.0 / -mv.z);
+      gl_Position = projectionMatrix * mv;
+    }`;
+  const partFrag = `
+    varying vec3 vColor;
+    void main() {
+      vec2 c = gl_PointCoord - vec2(0.5);
+      float d = length(c);
+      float a = smoothstep(0.5, 0.1, d);
+      gl_FragColor = vec4(vColor, a);
+    }`;
+  const partMat = new THREE.ShaderMaterial({
+    uniforms: {},
+    vertexShader: partVertex,
+    fragmentShader: partFrag,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexColors: true
+  });
+  const particles = new THREE.Points(particleGeom, partMat);
+  scene.add(particles);
+
+  // phi marker column - gold beam at the center when ratio near phi
+  const phiBeamGeom = new THREE.CylinderGeometry(0.05, 0.05, 40, 16);
+  const phiBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xf0c878, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const phiBeam = new THREE.Mesh(phiBeamGeom, phiBeamMat);
+  phiBeam.position.y = 18;
+  scene.add(phiBeam);
+
+  // =============== UPDATE THE MESH FROM FIELD ===============
+  const posAttr = planeGeom.attributes.position;
+  const colorAttr = planeGeom.attributes.color;
+
+  // Color helpers
+  function setMeshColor(i, r, g, b) {
+    const o = i * 3;
+    colorsArr[o] = r;
+    colorsArr[o+1] = g;
+    colorsArr[o+2] = b;
+  }
+
+  function updateMesh() {
+    let sSum = 0, sSqSum = 0, coherentCells = 0;
+    const coherentPositions = [];
+
+    for (let y = 0; y < N; y++) {
+      const yp = (y + 1) % N;
+      const ym = (y - 1 + N) % N;
+      const rowY = y*N;
+      for (let x = 0; x < N; x++) {
+        const xp = (x + 1) % N;
+        const xm = (x - 1 + N) % N;
+        const idx = rowY + x;
+        const p = P[idx], e = E[idx];
+        const gradPx = (P[rowY+xp] - P[rowY+xm]) * 0.5;
+        const gradPy = (P[yp*N+x] - P[ym*N+x]) * 0.5;
+        const gradEx = (E[rowY+xp] - E[rowY+xm]) * 0.5;
+        const gradEy = (E[yp*N+x] - E[ym*N+x]) * 0.5;
+        const S = p*e + gradPx*gradEx + gradPy*gradEy;
+        sSum += S;
+        sSqSum += S*S;
+
+        // Mesh vertex height = amplitude sqrt(p^2 + e^2) scaled
+        const amp = Math.sqrt(p*p + e*e);
+        const height = amp * 2.2 * heightScale;
+        // The plane was created in XZ with Y normal, vertex y = height
+        // PlaneGeometry vertices are row-major too (width segs = N-1)
+        posAttr.setY(idx, height);
+
+        // Color: deep space base + P/E tint + coherence glow
+        const pN = Math.max(-1, Math.min(1, p));
+        const eN = Math.max(-1, Math.min(1, e));
+
+        let r = 0.03 + Math.max(0, eN) * 0.65;
+        let g = 0.04 + amp * 0.08;
+        let b = 0.08 + Math.max(0, pN) * 0.75;
+        if (pN < 0) { r += -pN * 0.12; b += -pN * 0.18; }
+        if (eN < 0) { g += -eN * 0.08; r += -eN * 0.15; }
+
+        if (S > 0.06) {
+          const boost = Math.min(S * 2.2, 1.4);
+          g = Math.min(1, g + boost * 0.85);
+          r = Math.min(1, r + boost * 0.1);
+          b = Math.min(1, b + boost * 0.3);
+          coherentCells++;
+          // Queue this cell for a floating particle (only strongest cores)
+          if (S > 0.18 && coherentPositions.length < MAX_PARTICLES) {
+            const wx = (x / (N-1) - 0.5) * planeSize;
+            const wz = (y / (N-1) - 0.5) * planeSize;
+            coherentPositions.push({ x: wx, z: wz, h: height, s: Math.min(S, 0.8) });
+          }
+        } else if (S < -0.04) {
+          r *= 0.4; g *= 0.4; b *= 0.55;
+        }
+
+        setMeshColor(idx, r, g, b);
+      }
+    }
+
+    posAttr.needsUpdate = true;
+    colorAttr.needsUpdate = true;
+    planeGeom.computeVertexNormals();
+
+    // Update particles
+    let pcount = 0;
+    for (let i = 0; i < coherentPositions.length && pcount < MAX_PARTICLES; i++) {
+      const cp = coherentPositions[i];
+      const pi3 = pcount * 3;
+      partPos[pi3]     = cp.x + (Math.random()-0.5) * 0.3;
+      partPos[pi3 + 1] = cp.h + 0.3 + Math.random() * cp.s * 2.5;
+      partPos[pi3 + 2] = cp.z + (Math.random()-0.5) * 0.3;
+      partColor[pi3]     = 0.4 + cp.s * 0.3;
+      partColor[pi3 + 1] = 0.85 + cp.s * 0.15;
+      partColor[pi3 + 2] = 0.65 + cp.s * 0.25;
+      partSize[pi3 / 3] = 0.12 + cp.s * 0.3;
+      pcount++;
+    }
+    for (let i = pcount; i < MAX_PARTICLES; i++) {
+      const pi3 = i * 3;
+      partPos[pi3] = partPos[pi3+1] = partPos[pi3+2] = 9999;
+      partSize[i] = 0;
+    }
+    particleGeom.attributes.position.needsUpdate = true;
+    particleGeom.attributes.color.needsUpdate = true;
+    particleGeom.attributes.size.needsUpdate = true;
+
+    const n = N*N;
+    const mean = sSum/n;
+    const variance = sSqSum/n - mean*mean;
+    return { variance, coherentFrac: coherentCells/n };
+  }
+
+  // =============== STATS + PLOT + CSV ===============
+  let persistence = 0;
+  const history = [];
+  const MAX_HIST = 300;
+  const plotCanvas = document.getElementById('plot-canvas');
+  const pctx = plotCanvas.getContext('2d');
+
+  function drawPlot() {
+    const w = plotCanvas.clientWidth;
+    const h = plotCanvas.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    if (plotCanvas.width !== w*dpr || plotCanvas.height !== h*dpr) {
+      plotCanvas.width = w*dpr;
+      plotCanvas.height = h*dpr;
+    }
+    pctx.setTransform(dpr,0,0,dpr,0,0);
+    pctx.clearRect(0,0,w,h);
+    pctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    pctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      const y = (h / 4) * i;
+      pctx.beginPath(); pctx.moveTo(0,y); pctx.lineTo(w,y); pctx.stroke();
+    }
+    const phiDist = Math.abs(Math.log(ratio/phi));
+    let lineColor = '#d85a30';
+    if (phiDist < 0.04) lineColor = '#5dcaa5';
+    else if (phiDist < 0.12) lineColor = '#378add';
+
+    if (history.length > 1) {
+      pctx.beginPath();
+      for (let i = 0; i < history.length; i++) {
+        const x = (i / (MAX_HIST-1)) * w;
+        const v = Math.max(0, Math.min(1, history[i]));
+        const y = h - v * h;
+        if (i === 0) pctx.moveTo(x, y); else pctx.lineTo(x, y);
+      }
+      pctx.lineTo((history.length-1)/(MAX_HIST-1)*w, h);
+      pctx.lineTo(0, h);
+      pctx.closePath();
+      const g = pctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, lineColor + '55');
+      g.addColorStop(1, lineColor + '00');
+      pctx.fillStyle = g;
+      pctx.fill();
+
+      pctx.beginPath();
+      for (let i = 0; i < history.length; i++) {
+        const x = (i / (MAX_HIST-1)) * w;
+        const v = Math.max(0, Math.min(1, history[i]));
+        const y = h - v * h;
+        if (i === 0) pctx.moveTo(x, y); else pctx.lineTo(x, y);
+      }
+      pctx.strokeStyle = lineColor;
+      pctx.lineWidth = 1.5;
+      pctx.shadowColor = lineColor;
+      pctx.shadowBlur = 5;
+      pctx.stroke();
+      pctx.shadowBlur = 0;
+    }
+  }
+
+  function updateStats(res) {
+    const target = Math.min(1, res.variance / 0.12);
+    persistence = persistence * 0.93 + target * 0.07;
+    history.push(persistence);
+    if (history.length > MAX_HIST) history.shift();
+
+    // Record every 4th sim step to CSV buffer
+    if (simT % 4 === 0) {
+      csvRecords.push({
+        t: simT,
+        ratio: +ratio.toFixed(4),
+        noise: +noise.toFixed(4),
+        lambda: +lambda.toFixed(4),
+        persistence: +persistence.toFixed(5),
+        variance: +res.variance.toFixed(5),
+        coherent_area_frac: +res.coherentFrac.toFixed(5)
+      });
+      // Cap at 20000 records (~safety)
+      if (csvRecords.length > 20000) csvRecords.shift();
+    }
+
+    const persistEl = document.getElementById('stat-persistence');
+    persistEl.textContent = persistence.toFixed(3);
+    const phiDist = Math.abs(Math.log(ratio/phi));
+    if (phiDist < 0.1 && persistence > 0.4) persistEl.classList.add('hi');
+    else persistEl.classList.remove('hi');
+
+    document.getElementById('stat-variance').textContent = res.variance.toFixed(4);
+    document.getElementById('stat-coherent').textContent = (res.coherentFrac * 100).toFixed(1);
+    document.getElementById('stat-samples').textContent = csvRecords.length;
+
+    const regime = phiDist < 0.04 ? 'FEM · φ-locked' : phiDist < 0.12 ? 'near φ' : (ratio < phi ? 'over-sync' : 'frozen');
+    document.getElementById('plot-legend').textContent = regime;
+
+    // phi beam opacity
+    const beamOp = Math.max(0, 1 - phiDist * 8) * Math.min(1, persistence * 1.5);
+    phiBeamMat.opacity = beamOp * 0.35;
+  }
+
+  // =============== CONTROLS ===============
+  const ratioSlider = document.getElementById('ratio');
+  const ratioVal = document.getElementById('ratio-val');
+  const noiseSlider = document.getElementById('noise');
+  const noiseVal = document.getElementById('noise-val');
+  const lambdaSlider = document.getElementById('lambda');
+  const lambdaVal = document.getElementById('lambda-val');
+  const heightSlider = document.getElementById('height');
+  const heightVal = document.getElementById('height-val');
+  const rotSlider = document.getElementById('rot-speed');
+  const rotValEl = document.getElementById('rot-val');
+
+  function updateRatioDisplay() {
+    const dist = Math.abs(ratio - phi);
+    if (dist < 0.02) {
+      ratioVal.textContent = ratio.toFixed(3) + ' ≡ φ';
+      ratioVal.classList.add('phi-hit');
+    } else if (dist < 0.05) {
+      ratioVal.textContent = ratio.toFixed(3) + ' ≈ φ';
+      ratioVal.classList.add('phi-hit');
+    } else {
+      ratioVal.textContent = ratio.toFixed(3);
+      ratioVal.classList.remove('phi-hit');
+    }
+  }
+
+  ratioSlider.addEventListener('input', e => { ratio = parseFloat(e.target.value); updateRatioDisplay(); });
+  noiseSlider.addEventListener('input', e => { noise = parseFloat(e.target.value); noiseVal.textContent = noise.toFixed(3); });
+  lambdaSlider.addEventListener('input', e => { lambda = parseFloat(e.target.value); lambdaVal.textContent = lambda.toFixed(2); });
+  heightSlider.addEventListener('input', e => { heightScale = parseFloat(e.target.value); heightVal.textContent = heightScale.toFixed(1); });
+  rotSlider.addEventListener('input', e => {
+    rotSpeed = parseFloat(e.target.value);
+    controls.autoRotateSpeed = rotSpeed;
+    controls.autoRotate = rotSpeed > 0.01;
+    rotValEl.textContent = rotSpeed < 0.01 ? 'off' : rotSpeed.toFixed(2);
+  });
+
+  document.getElementById('preset-phi').addEventListener('click', () => {
+    ratio = phi; ratioSlider.value = phi; updateRatioDisplay();
+  });
+  document.getElementById('preset-low').addEventListener('click', () => {
+    ratio = 1.0; ratioSlider.value = 1.0; updateRatioDisplay();
+  });
+  document.getElementById('preset-high').addEventListener('click', () => {
+    ratio = 2.4; ratioSlider.value = 2.4; updateRatioDisplay();
+  });
+  document.getElementById('reset-btn').addEventListener('click', () => {
+    reseed();
+    simT = 0;
+  });
+
+  // CSV export
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 1600);
+  }
+
+  document.getElementById('export-btn').addEventListener('click', () => {
+    if (csvRecords.length === 0) { showToast('NO DATA YET'); return; }
+    const header = 't,ratio,noise,lambda,persistence,variance,coherent_area_frac';
+    const rows = csvRecords.map(r =>
+      `${r.t},${r.ratio},${r.noise},${r.lambda},${r.persistence},${r.variance},${r.coherent_area_frac}`
+    );
+    const csv = '# SPR/GPM field simulator time series\n' +
+                '# columns: t=sim-step, ratio=delta_P/delta_E, noise=eta, lambda=coupling, persistence=Pi, variance=structural variance, coherent_area_frac=fraction of grid with S>0.06\n' +
+                '# phi = 1.6180339887\n' +
+                header + '\n' + rows.join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    a.download = `spr_gpm_simulation_${ts}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`EXPORTED · ${csvRecords.length} samples`);
+  });
+
+  // Resize
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth/window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  updateRatioDisplay();
+  reseed();
+
+  // =============== MAIN LOOP ===============
+  function loop() {
+    step(); step();
+    simT++;
+    const res = updateMesh();
+    updateStats(res);
+    drawPlot();
+    if (res.variance < 0.002 && simT > 80) {
+      reseed();
+      persistence *= 0.6;
+      simT = 0;
+    }
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

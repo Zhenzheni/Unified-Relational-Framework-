@@ -1,0 +1,263 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<style>
+body{margin:0;background:#000;overflow:hidden;font-family:monospace;color:#fff}
+#c{display:block;position:absolute;top:0;left:0}
+#ui{position:absolute;top:0;right:0;width:210px;height:100%;background:rgba(0,2,10,.95);padding:14px;box-sizing:border-box;overflow-y:auto}
+h1{font-size:9px;letter-spacing:.18em;color:#00e5ff;margin:0 0 12px}
+.d{height:1px;background:rgba(0,200,255,.08);margin:8px 0}
+.r{margin-bottom:10px}
+.rl{display:flex;justify-content:space-between;margin-bottom:1px}
+.rn{font-size:8px;color:rgba(255,255,255,.28);text-transform:uppercase;letter-spacing:.07em}
+.rv{font-size:9px;color:#00e5ff}
+.rt{height:2px;background:rgba(255,255,255,.06);border-radius:1px;margin-bottom:2px}
+.rf{height:100%;border-radius:1px;background:#00e5ff}
+input[type=range]{width:100%;margin:0;cursor:pointer;-webkit-appearance:none;height:2px;background:transparent;outline:none;display:block}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;cursor:pointer}
+.mb{display:flex;gap:3px;margin-bottom:10px}
+.mb button{flex:1;padding:4px 0;font-size:7px;cursor:pointer;border-radius:2px;font-family:monospace;border:1px solid rgba(255,255,255,.08);background:transparent;color:rgba(255,255,255,.3)}
+.mb button.on{border-color:#00e5ff;color:#00e5ff;background:rgba(0,229,255,.08)}
+</style>
+
+<script id="vs" type="x-shader/x-vertex">
+attribute vec2 a;
+varying vec2 v;
+void main(){
+  v = a * 0.5 + 0.5;
+  gl_Position = vec4(a, 0.0, 1.0);
+}
+</script>
+
+<script id="fs" type="x-shader/x-fragment">
+precision mediump float;
+varying vec2 v;
+uniform float T,AS,TH,PH,IN,NL,BI,FR,IS,CL,MD;
+
+float H3(vec3 p){
+  p = fract(p * 0.3183 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float N3(vec3 p){
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  float v000 = H3(i);
+  float v100 = H3(i + vec3(1,0,0));
+  float v010 = H3(i + vec3(0,1,0));
+  float v110 = H3(i + vec3(1,1,0));
+  float v001 = H3(i + vec3(0,0,1));
+  float v101 = H3(i + vec3(1,0,1));
+  float v011 = H3(i + vec3(0,1,1));
+  float v111 = H3(i + vec3(1,1,1));
+  return mix(
+    mix(mix(v000,v100,u.x), mix(v010,v110,u.x), u.y),
+    mix(mix(v001,v101,u.x), mix(v011,v111,u.x), u.y),
+    u.z);
+}
+
+float SC(vec3 p){
+  float f = FR;
+  float t = T;
+  float m = MD;
+  float a = (sin(p.x*f + t*0.4) + sin(p.y*f*1.15 + t*0.5) + sin(p.z*f*0.91 + t*0.3)) / 3.0;
+  float b = (sin(p.x*f + sin(p.y*f + t*0.3)*1.2)
+           + sin(p.y*f + sin(p.z*f + t*0.4)*1.1)
+           + sin(p.z*f + sin(p.x*f + t*0.35)*1.3)) / 3.0;
+  float cv = sin(p.x*f + t*0.4) * sin(p.y*f*1.1 + t*0.5) * (0.5 + N3(p*f*0.5 + vec3(t*0.07)) * 0.8);
+  float w0 = 1.0 - clamp(m, 0.0, 1.0);
+  float w1 = clamp(1.0 - abs(m - 1.0), 0.0, 1.0);
+  float w2 = clamp(m - 1.0, 0.0, 1.0);
+  return a*w0 + b*w1 + cv*w2;
+}
+
+float FD(vec3 p){
+  float o = SC(p);
+  float n = N3(p * 0.8 + vec3(T * 0.03)) * 2.0 - 1.0;
+  float val = 0.02 + (o + BI*n) * IN;
+  val += NL * val * val * val;
+  val = val / (1.0 + abs(val));
+  float d = clamp(val*0.5 + 0.5, 0.0, 1.0);
+  val += (1.0 - smoothstep(0.0, 0.25, d)) * 0.04;
+  val -= smoothstep(0.75, 1.0, d) * 0.06;
+  val *= clamp(1.0 - dot(p,p) / 18.0, 0.0, 1.0);
+  return val;
+}
+
+void main(){
+  vec2 uv = (v * 2.0 - 1.0) * vec2(AS, 1.0);
+  vec3 ro = vec3(cos(PH)*sin(TH), sin(PH), cos(PH)*cos(TH)) * 7.0;
+  vec3 fw = normalize(-ro);
+  vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+  vec3 up = cross(rt, fw);
+  vec3 rd = normalize(fw + uv.x*rt*0.7 + uv.y*up*0.7);
+  float m = MD;
+  float ma = clamp(m, 0.0, 1.0);
+  float mb = clamp(m - 1.0, 0.0, 1.0);
+  vec3 cA = mix(mix(vec3(0.02,0.07,0.32), vec3(0.14,0.0,0.28), ma), vec3(0.0,0.14,0.07), mb);
+  vec3 cB = mix(mix(vec3(0.0,0.45,0.88),  vec3(0.58,0.1,0.75), ma), vec3(0.05,0.52,0.24),mb);
+  vec3 cC = mix(mix(vec3(0.4,0.9,1.0),    vec3(1.0,0.7,1.0),   ma), vec3(0.55,1.0,0.45), mb);
+  vec3 cW = mix(mix(vec3(1.0,0.6,0.1),    vec3(1.0,0.95,0.2),  ma), vec3(0.15,1.0,0.75), mb);
+  vec3 col = vec3(0.0, 0.01, 0.04);
+  float alp = 0.0;
+  float dt = 10.6 / 28.0;
+  for(int i = 0; i < 28; i++){
+    if(alp > 0.92) break;
+    float rt2 = 0.4 + float(i) * dt;
+    vec3 pos = ro + rd * rt2;
+    float val = FD(pos);
+    float vn = max(val, 0.0);
+    float env = clamp(1.0 - dot(pos,pos)/18.0, 0.0, 1.0);
+    float gx = FD(pos + vec3(0.12,0.0,0.0)) - FD(pos - vec3(0.12,0.0,0.0));
+    float gy = FD(pos + vec3(0.0,0.12,0.0)) - FD(pos - vec3(0.0,0.12,0.0));
+    float gm = clamp(length(vec2(gx,gy)) / 0.24, 0.0, 1.0);
+    float den = (vn*2.8 + 0.18) * (0.2 + CL*0.8) * env;
+    float id = abs(vn - IS);
+    float iw = step(id, 0.028) * pow(1.0 - id/0.028, 2.0);
+    float tot = den + iw*0.7;
+    if(tot < 0.004) continue;
+    float nr = clamp(vn*2.0, 0.0, 1.0);
+    vec3 cc = mix(cA, cB, clamp(nr*2.0, 0.0, 1.0)) * (1.0 - step(0.5, nr))
+            + mix(cB, cC, clamp((nr-0.5)*2.0, 0.0, 1.0)) * step(0.5, nr);
+    cc = mix(cc, cW, clamp(vn*2.5 - gm*1.8, 0.0, 1.0) * 0.55);
+    cc += (N3(pos*0.45 + vec3(T*0.02)) - 0.5) * 0.08;
+    cc = mix(cc, vec3(0.85,0.97,1.0), iw*0.75);
+    float w = tot * dt * (1.0 - alp);
+    col += cc * w;
+    alp += w * 0.38;
+  }
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+
+</head><body>
+<canvas id="c"></canvas>
+<div id="ui">
+<h1>EMERGENT FIELD</h1>
+<div class="mb">
+<button class="on" onclick="sm(0)">PHASE</button>
+<button onclick="sm(1)">CURL</button>
+<button onclick="sm(2)">REACT</button>
+</div>
+<div id="sr"></div>
+</div>
+<script>
+var W, H, gl, prog, UL, t0, state, P;
+
+function init(){
+  var cv = document.getElementById('c');
+  W = window.innerWidth - 210;
+  H = window.innerHeight;
+  cv.width = W; cv.height = H;
+
+  gl = cv.getContext('webgl') || cv.getContext('experimental-webgl');
+  if(!gl){ alert('WebGL unavailable - try refreshing with other tabs closed'); return; }
+
+  function mksh(tp, id){
+    var s = gl.createShader(tp);
+    gl.shaderSource(s, document.getElementById(id).textContent);
+    gl.compileShader(s);
+    if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+    return s;
+  }
+
+  prog = gl.createProgram();
+  gl.attachShader(prog, mksh(gl.VERTEX_SHADER,   'vs'));
+  gl.attachShader(prog, mksh(gl.FRAGMENT_SHADER, 'fs'));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  var buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,1,-1,-1,1,1,1]), gl.STATIC_DRAW);
+  var a = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(a);
+  gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+
+  UL = {};
+  var ns = ['T','AS','TH','PH','IN','NL','BI','FR','IS','CL','MD'];
+  for(var i = 0; i < ns.length; i++) UL[ns[i]] = gl.getUniformLocation(prog, ns[i]);
+
+  t0 = performance.now();
+  state = {th:0.4, ph:0.2, drag:false, lx:0, ly:0};
+  P = {inst:0.4, nlin:2.5, bif:0.4, freq:2.0, iso:0.18, cloud:0.8, mode:0};
+
+  buildUI();
+  loop();
+
+  cv.addEventListener('mousedown', function(e){ state.drag=true; state.lx=e.clientX; state.ly=e.clientY; });
+  window.addEventListener('mousemove', function(e){
+    if(!state.drag) return;
+    state.th += (e.clientX - state.lx) * 0.007;
+    state.ph = Math.max(-1.2, Math.min(1.2, state.ph - (e.clientY - state.ly) * 0.007));
+    state.lx = e.clientX; state.ly = e.clientY;
+  });
+  window.addEventListener('mouseup', function(){ state.drag = false; });
+}
+
+function loop(){
+  requestAnimationFrame(loop);
+  var t = (performance.now() - t0) / 1000;
+  gl.viewport(0, 0, W, H);
+  gl.uniform1f(UL.T,  t);
+  gl.uniform1f(UL.AS, W/H);
+  gl.uniform1f(UL.TH, state.th);
+  gl.uniform1f(UL.PH, state.ph);
+  gl.uniform1f(UL.IN, P.inst);
+  gl.uniform1f(UL.NL, P.nlin);
+  gl.uniform1f(UL.BI, P.bif);
+  gl.uniform1f(UL.FR, P.freq);
+  gl.uniform1f(UL.IS, P.iso);
+  gl.uniform1f(UL.CL, P.cloud);
+  gl.uniform1f(UL.MD, P.mode);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function sm(m){
+  P.mode = m;
+  var b = document.querySelectorAll('.mb button');
+  for(var i = 0; i < b.length; i++) b[i].className = (i === m) ? 'on' : '';
+}
+
+function buildUI(){
+  var defs = [
+    {k:'inst', lb:'Instability',  mn:0,    mx:1.5, nt:'Perturbation amplitude'},
+    {k:'freq', lb:'Frequency',    mn:0.3,  mx:5.0, nt:'Structure scale'},
+    {k:'bif',  lb:'Bifurcation',  mn:0,    mx:2.0, nt:'Symmetry breaking'},
+    {k:'-'},
+    {k:'nlin', lb:'Nonlinear',    mn:0,    mx:12,  nt:'Cubic amplification'},
+    {k:'iso',  lb:'Iso Level',    mn:0.01, mx:0.9, nt:'Condensation threshold'},
+    {k:'-'},
+    {k:'cloud',lb:'Cloud',        mn:0,    mx:2.0, nt:'Pre-structure haze'}
+  ];
+  var sr = document.getElementById('sr');
+  for(var i = 0; i < defs.length; i++){
+    var d = defs[i];
+    if(d.k === '-'){
+      var dv = document.createElement('div');
+      dv.className = 'd';
+      sr.appendChild(dv);
+      continue;
+    }
+    var pct = ((P[d.k] - d.mn) / (d.mx - d.mn) * 100).toFixed(1);
+    var el = document.createElement('div');
+    el.className = 'r';
+    el.innerHTML = '<div class="rl"><span class="rn">' + d.lb + '</span>'
+      + '<span class="rv" id="vl_' + d.k + '">' + P[d.k].toFixed(2) + '</span></div>'
+      + '<div class="rt"><div class="rf" id="fl_' + d.k + '" style="width:' + pct + '%"></div></div>'
+      + '<input type="range" min="' + d.mn + '" max="' + d.mx + '" step="' + ((d.mx-d.mn)/200).toFixed(5) + '" value="' + P[d.k] + '">';
+    sr.appendChild(el);
+    (function(dk, dmn, dmx){
+      el.querySelector('input').addEventListener('input', function(e){
+        var val = parseFloat(e.target.value);
+        P[dk] = val;
+        document.getElementById('vl_' + dk).textContent = val.toFixed(2);
+        document.getElementById('fl_' + dk).style.width = ((val-dmn)/(dmx-dmn)*100) + '%';
+      });
+    })(d.k, d.mn, d.mx);
+  }
+}
+
+window.addEventListener('load', init);
+</script>
+</body></html>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>SPR Field</title>
+    <style>
+        body { margin: 0; background: #000; color: #fff; font-family: monospace; }
+        #main { display: flex; flex-direction: column; height: 100vh; }
+        #viz { display: flex; flex: 1; gap: 2px; padding: 2px; background: #001a33; }
+        .panel { flex: 1; background: #000011; border: 1px solid #00aaff; position: relative; }
+        .panel.e { border-color: #ff4444; }
+        .panel.i { border-color: #00ff88; }
+        .label { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.8); padding: 4px 8px; font-size: 10px; z-index: 10; border: 1px solid; }
+        .panel .label { border-color: #00aaff; color: #00aaff; }
+        .panel.e .label { border-color: #ff4444; color: #ff4444; }
+        .panel.i .label { border-color: #00ff88; color: #00ff88; }
+        canvas { width: 100%; height: 100%; display: block; }
+        #ctrl { display: flex; height: 250px; gap: 2px; padding: 10px; background: rgba(0,10,20,0.95); }
+        .box { flex: 1; background: rgba(0,20,40,0.9); border: 1px solid #00ffff; padding: 12px; overflow-y: auto; font-size: 11px; border-radius: 3px; }
+        .box h3 { text-align: center; color: #00ffff; margin: 0 0 10px 0; font-size: 12px; }
+        .group { border: 1px solid #00aaff; padding: 8px; margin-bottom: 8px; border-radius: 3px; }
+        .group.e { border-color: #ff4444; }
+        .group.i { border-color: #00ff88; }
+        .group h4 { margin: 0 0 8px 0; font-size: 10px; text-align: center; color: #00aaff; }
+        .group.e h4 { color: #ff4444; }
+        .group.i h4 { color: #00ff88; }
+        .row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 10px; }
+        .row label { flex: 0 0 50px; color: #00aaff; }
+        .group.e .row label { color: #ff4444; }
+        .group.i .row label { color: #00ff88; }
+        .row input { flex: 1; }
+        .row span { flex: 0 0 40px; text-align: right; }
+        button { width: 100%; padding: 8px; margin-bottom: 8px; background: #10b981; color: white; border: none; border-radius: 3px; cursor: pointer; font-size: 11px; font-weight: bold; }
+        button.active { background: #dc2626; }
+    </style>
+</head>
+<body>
+<div id="main">
+    <div id="viz">
+        <div class="panel"><div class="label">PRESSURE</div><canvas id="c0"></canvas></div>
+        <div class="panel e"><div class="label">ENERGY</div><canvas id="c1"></canvas></div>
+        <div class="panel i"><div class="label">INTERACTION</div><canvas id="c2"></canvas></div>
+    </div>
+    <div id="ctrl">
+        <div class="box">
+            <h3>⚙ CONTROL</h3>
+            <button id="run">▶ RUN</button>
+            <button id="reset" style="width: 80px; margin-left: auto;">RESET</button>
+            
+            <div class="group">
+                <h4>PRESSURE</h4>
+                <div class="row"><label>Speed</label><input type="range" id="ps" min="0.5" max="3" step="0.1" value="1.5"><span id="psv">1.50</span></div>
+                <div class="row"><label>Amp</label><input type="range" id="pa" min="0.2" max="2" step="0.1" value="1.2"><span id="pav">1.20</span></div>
+                <div class="row"><label>Freq</label><input type="range" id="pf" min="0.5" max="3" step="0.1" value="1.5"><span id="pfv">1.50</span></div>
+            </div>
+
+            <div class="group e">
+                <h4>ENERGY</h4>
+                <div class="row"><label>Speed</label><input type="range" id="es" min="0.5" max="3" step="0.1" value="1.3"><span id="esv">1.30</span></div>
+                <div class="row"><label>Amp</label><input type="range" id="ea" min="0.2" max="2" step="0.1" value="1.0"><span id="eav">1.00</span></div>
+                <div class="row"><label>Freq</label><input type="range" id="ef" min="0.5" max="3" step="0.1" value="1.2"><span id="efv">1.20</span></div>
+            </div>
+
+            <div class="group i">
+                <h4>INTERACTION</h4>
+                <div class="row"><label>Coupling</label><input type="range" id="gc" min="0.2" max="2" step="0.1" value="1.2"><span id="gcv">1.20</span></div>
+                <div class="row"><label>Noise</label><input type="range" id="gn" min="0.01" max="0.5" step="0.02" value="0.1"><span id="gnv">0.10</span></div>
+            </div>
+        </div>
+
+        <div class="box" style="flex: 0.6;">
+            <h3>📊 METRICS</h3>
+            <div style="border: 1px solid #00ff88; padding: 8px; border-radius: 3px; background: rgba(0,20,40,0.8);">
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 10px; color: #00ff88;">
+                    <span>Pressure</span><span id="mp">0.000</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 10px; color: #00ff88;">
+                    <span>Energy</span><span id="me">0.000</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 10px; color: #00ff88;">
+                    <span>Interaction</span><span id="ms">0.000</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 10px; color: #00ff88;">
+                    <span>Stability</span><span id="mst">1.000</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; font-size: 10px; color: #00ff88; border-top: 1px solid #00ff88; padding-top: 6px;">
+                    <span>Time</span><span id="mt">0.0s</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const GRID = 64;
+const MAX_VAL = 8.0;
+const MAX_SUM = MAX_VAL * 3;
+
+class Engine {
+    constructor(size) {
+        this.size = size;
+        this.n = size * size;
+        this.f = {};
+        this.nf = {};
+        ['Pp', 'P0', 'Pm', 'Ep', 'E0', 'Em'].forEach(k => {
+            this.f[k] = new Float32Array(this.n);
+            this.nf[k] = new Float32Array(this.n);
+        });
+        this.init();
+    }
+
+    init() {
+        for (let i = 0; i < this.n; i++) {
+            const v = Math.random() < 0.05 ? 6 : 0.5;
+            ['Pp', 'P0', 'Pm', 'Ep', 'E0', 'Em'].forEach(k => {
+                this.f[k][i] = (Math.random() - 0.5) * v;
+            });
+        }
+        this.swap();
+    }
+
+    idx(x, y) {
+        return ((y % this.size + this.size) % this.size) * this.size + ((x % this.size + this.size) % this.size);
+    }
+
+    lap(f, x, y) {
+        const c = f[this.idx(x, y)];
+        return f[this.idx(x, y - 1)] + f[this.idx(x, y + 1)] + f[this.idx(x + 1, y)] + f[this.idx(x - 1, y)] - 4 * c;
+    }
+
+    swap() {
+        [this.f, this.nf] = [this.nf, this.f];
+    }
+
+    update(par) {
+        const s = this.size;
+        const dt = 0.1;
+        const clamp = (v) => Math.max(-MAX_VAL, Math.min(MAX_VAL, v));
+
+        for (let y = 0; y < s; y++) {
+            for (let x = 0; x < s; x++) {
+                const i = this.idx(x, y);
+                const pp = this.f.Pp[i], p0 = this.f.P0[i], pm = this.f.Pm[i];
+                const ep = this.f.Ep[i], e0 = this.f.E0[i], em = this.f.Em[i];
+
+                const dpp = par.wp * (p0 - pm) + par.dp * -pm;
+                const dp0 = par.wp * (pm - pp) + par.dp * -pp;
+                const dpm = par.wp * (pp - p0) + par.dp * -p0;
+
+                const dep = par.we * (e0 - em) - par.de * -em;
+                const de0 = par.we * (em - ep) - par.de * -ep;
+                const dem = par.we * (ep - e0) - par.de * -e0;
+
+                const gpp = -par.lam * Math.tanh(pp * ep * 0.5) - par.sat * pp * pp * pp;
+                const gp0 = -par.lam * Math.tanh(p0 * e0 * 0.5) - par.sat * p0 * p0 * p0;
+                const gpm = -par.lam * Math.tanh(pm * em * 0.5) - par.sat * pm * pm * pm;
+
+                const gep = par.lam * Math.tanh(pp * ep * 0.5) - par.sat * ep * ep * ep;
+                const ge0 = par.lam * Math.tanh(p0 * e0 * 0.5) - par.sat * e0 * e0 * e0;
+                const gem = par.lam * Math.tanh(pm * em * 0.5) - par.sat * em * em * em;
+
+                const lpp = this.lap(this.f.Pp, x, y);
+                const lp0 = this.lap(this.f.P0, x, y);
+                const lpm = this.lap(this.f.Pm, x, y);
+                const lep = this.lap(this.f.Ep, x, y);
+                const le0 = this.lap(this.f.E0, x, y);
+                const lem = this.lap(this.f.Em, x, y);
+
+                const n = (Math.random() - 0.5) * par.noise;
+
+                this.nf.Pp[i] = clamp(pp + (dpp + gpp + par.d1 * lpp + n) * dt);
+                this.nf.P0[i] = clamp(p0 + (dp0 + gp0 + par.d1 * lp0 + n) * dt);
+                this.nf.Pm[i] = clamp(pm + (dpm + gpm + par.d1 * lpm + n) * dt);
+                this.nf.Ep[i] = clamp(ep + (dep + gep + par.d2 * lep + n) * dt);
+                this.nf.E0[i] = clamp(e0 + (de0 + ge0 + par.d2 * le0 + n) * dt);
+                this.nf.Em[i] = clamp(em + (dem + gem + par.d2 * lem + n) * dt);
+            }
+        }
+        this.swap();
+    }
+
+    metrics() {
+        let sp = 0, se = 0, ss = 0;
+        for (let i = 0; i < this.n; i++) {
+            const P = Math.abs(this.f.Pp[i]) + Math.abs(this.f.P0[i]) + Math.abs(this.f.Pm[i]);
+            const E = Math.abs(this.f.Ep[i]) + Math.abs(this.f.E0[i]) + Math.abs(this.f.Em[i]);
+            const S = this.f.Pp[i] * this.f.Ep[i] + this.f.P0[i] * this.f.E0[i] + this.f.Pm[i] * this.f.Em[i];
+            sp += P; se += E; ss += S;
+        }
+        return { p: sp / this.n, e: se / this.n, s: ss / this.n };
+    }
+}
+
+let engine = new Engine(GRID);
+let running = true;
+let time = 0;
+
+const texP = new THREE.DataTexture(new Uint8Array(GRID * GRID), GRID, GRID, THREE.LuminanceFormat);
+const texE = new THREE.DataTexture(new Uint8Array(GRID * GRID), GRID, GRID, THREE.LuminanceFormat);
+
+const vshader = `varying vec3 vp; void main() { vp = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const fshader = `precision highp float; uniform sampler2D tP, tE; uniform int ty; varying vec3 vp; void main() { float u = atan(vp.z, vp.x) / 6.28318 + 0.5; float v = vp.y * 0.5 + 0.5; float P = texture2D(tP, vec2(u, v)).r; float E = texture2D(tE, vec2(u, v)).r; float x = ty == 0 ? P : (ty == 1 ? E : P * E); vec3 c; if (x < 0.33) c = mix(vec3(0,0,0.5), vec3(0,0.5,1), x * 3.0); else if (x < 0.66) c = mix(vec3(0,0.5,1), vec3(1,0,0), (x-0.33)*3.0); else c = mix(vec3(1,0,0), vec3(1,1,0), (x-0.66)*3.0); gl_FragColor = vec4(c, 1.0); }`;
+
+function updateTex() {
+    const inv = 1.0 / MAX_SUM;
+    for (let i = 0; i < engine.n; i++) {
+        const P = (Math.abs(engine.f.Pp[i]) + Math.abs(engine.f.P0[i]) + Math.abs(engine.f.Pm[i])) * inv;
+        const E = (Math.abs(engine.f.Ep[i]) + Math.abs(engine.f.E0[i]) + Math.abs(engine.f.Em[i])) * inv;
+        texP.image.data[i] = Math.floor(Math.min(1, P) * 255);
+        texE.image.data[i] = Math.floor(Math.min(1, E) * 255);
+    }
+    texP.needsUpdate = true;
+    texE.needsUpdate = true;
+}
+
+const scenes = [];
+for (let t = 0; t < 3; t++) {
+    const canvas = document.getElementById('c' + t);
+    const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+    r.setSize(canvas.clientWidth, canvas.clientHeight);
+    r.setClearColor(0x000011);
+
+    const s = new THREE.Scene();
+    const c = new THREE.PerspectiveCamera(60, canvas.clientWidth / canvas.clientHeight, 0.1, 1000);
+    c.position.set(2, 2, 2);
+
+    s.add(new THREE.AmbientLight(0xffffff, 0.5));
+    const l = new THREE.PointLight(0xffffff, 1.2);
+    l.position.set(5, 5, 5);
+    s.add(l);
+
+    const m = new THREE.ShaderMaterial({
+        vertexShader: vshader,
+        fragmentShader: fshader,
+        uniforms: { tP: { value: texP }, tE: { value: texE }, ty: { value: t } }
+    });
+
+    const g = new THREE.SphereGeometry(0.9, 96, 96);
+    const mesh = new THREE.Mesh(g, m);
+    s.add(mesh);
+
+    scenes.push({ r, s, c });
+}
+
+let p = { ps: 1.5, pa: 1.2, pf: 1.5, es: 1.3, ea: 1.0, ef: 1.2, gc: 1.2, gn: 0.1 };
+
+function loop() {
+    requestAnimationFrame(loop);
+
+    if (running) {
+        const par = {
+            wp: p.pf * 0.2, dp: 0.05, we: p.ef * 0.25, de: 0.05,
+            lam: 1.5 * p.gc, sat: 0.2, d1: 0.2 * p.ps, d2: 0.1 * p.es, noise: 0.01 * p.gn
+        };
+        engine.update(par);
+        updateTex();
+        time += 0.1;
+
+        const m = engine.metrics();
+        document.getElementById('mp').textContent = m.p.toFixed(3);
+        document.getElementById('me').textContent = m.e.toFixed(3);
+        document.getElementById('ms').textContent = m.s.toFixed(3);
+        document.getElementById('mst').textContent = (1 - Math.abs(m.s) * 0.1).toFixed(3);
+        document.getElementById('mt').textContent = (time / 10).toFixed(1) + 's';
+    }
+
+    scenes.forEach(({r, s, c}) => r.render(s, c));
+}
+
+document.getElementById('run').addEventListener('click', e => {
+    running = !running;
+    e.target.textContent = running ? '⏸ PAUSE' : '▶ RUN';
+    e.target.classList.toggle('active');
+});
+
+document.getElementById('reset').addEventListener('click', () => {
+    engine = new Engine(GRID);
+    time = 0;
+    updateTex();
+});
+
+[['ps', 'psv'], ['pa', 'pav'], ['pf', 'pfv'], ['es', 'esv'], ['ea', 'eav'], ['ef', 'efv'], ['gc', 'gcv'], ['gn', 'gnv']].forEach(([id, vid]) => {
+    document.getElementById(id).addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        document.getElementById(vid).textContent = v.toFixed(2);
+        p[id] = v;
+    });
+});
+
+loop();
+</script>
+</body>
+</html>

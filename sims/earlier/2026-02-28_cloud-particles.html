@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cloud Particle Field</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 30% 40%, #c9dff7 0%, #a8cce8 30%, #7fb3d3 60%, #5a9abf 100%);
+    font-family: 'Georgia', serif;
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+  }
+
+  .label {
+    position: absolute;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: rgba(255,255,255,0.55);
+    font-size: 12px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="label">Cloud Particle Field</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+let W, H, particles = [];
+
+const NUM = 220;
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+
+function rand(min, max) { return min + Math.random() * (max - min); }
+
+class Particle {
+  constructor() { this.reset(true); }
+
+  reset(init = false) {
+    this.x = rand(0, W);
+    this.y = init ? rand(0, H) : rand(H * 0.1, H * 0.9);
+    this.r = rand(18, 90);           // radius of puff
+    this.alpha = rand(0.04, 0.18);
+    this.targetAlpha = this.alpha;
+    this.vx = rand(-0.12, 0.12);
+    this.vy = rand(-0.06, 0.06);
+    this.wobbleFreq = rand(0.002, 0.006);
+    this.wobbleAmp = rand(0.3, 1.2);
+    this.wobbleOff = rand(0, Math.PI * 2);
+    this.age = rand(0, 3000);
+    this.life = rand(4000, 10000);
+    this.born = false;
+  }
+
+  update(t) {
+    this.age++;
+    const lifeRatio = this.age / this.life;
+
+    // fade in / fade out envelope
+    let envelope = 1;
+    if (lifeRatio < 0.15) envelope = lifeRatio / 0.15;
+    else if (lifeRatio > 0.75) envelope = 1 - (lifeRatio - 0.75) / 0.25;
+
+    this.currentAlpha = this.targetAlpha * envelope;
+
+    this.x += this.vx + Math.sin(t * this.wobbleFreq + this.wobbleOff) * this.wobbleAmp * 0.02;
+    this.y += this.vy;
+
+    if (this.age > this.life) this.reset();
+  }
+
+  draw() {
+    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.r);
+    grad.addColorStop(0,   `rgba(255,255,255,${this.currentAlpha})`);
+    grad.addColorStop(0.4, `rgba(240,248,255,${this.currentAlpha * 0.6})`);
+    grad.addColorStop(1,   `rgba(200,230,255,0)`);
+
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+}
+
+function init() {
+  resize();
+  particles = Array.from({ length: NUM }, () => new Particle());
+}
+
+function loop(t) {
+  ctx.clearRect(0, 0, W, H);
+
+  // soft atmospheric haze layer
+  const haze = ctx.createRadialGradient(W*0.5, H*0.45, 0, W*0.5, H*0.45, W*0.7);
+  haze.addColorStop(0, 'rgba(255,255,255,0.08)');
+  haze.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const p of particles) {
+    p.update(t);
+    p.draw();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', () => { resize(); });
+
+init();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

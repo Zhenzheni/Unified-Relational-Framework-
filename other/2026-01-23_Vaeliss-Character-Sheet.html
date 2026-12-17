@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vaelis</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+</head>
+<body class="bg-gradient-to-br from-slate-950 via-emerald-950 to-indigo-950 text-white p-4 min-h-screen">
+<div id="app"></div>
+<script>
+const {useState} = React;
+const e = React.createElement;
+
+function App() {
+  const [char, setChar] = useState({
+    name: "Vaelis, the Remaining",
+    str: 9, dex: 19, con: 14, int: 16, wis: 15, cha: 14,
+    ac: 16, speed: 45, maxHP: 52, hp: 52, tempHP: 0,
+    deathS: 0, deathF: 0
+  });
+  
+  const [slots, setSlots] = useState({l1: 4, l2: 2});
+  const [turn, setTurn] = useState({a: false, b: false, r: false});
+  const [cond, setCond] = useState([]);
+  
+  const mod = s => Math.floor((s - 10) / 2);
+  const fmt = m => (m >= 0 ? `+${m}` : `${m}`);
+  
+  const rest = () => {
+    setChar(p => ({...p, hp: p.maxHP, tempHP: 0, deathS: 0, deathF: 0}));
+    setSlots({l1: 4, l2: 2});
+    setCond([]);
+    setTurn({a: false, b: false, r: false});
+  };
+  
+  const condList = ["Blinded", "Charmed", "Frightened", "Grappled", "Invisible", "Paralyzed", "Poisoned", "Prone", "Restrained", "Stunned"];
+  
+  return e('div', {className: 'max-w-6xl mx-auto'},
+    e('div', {className: 'bg-emerald-900/40 rounded-2xl p-6 mb-6 border border-emerald-700/30'},
+      e('div', {className: 'flex justify-between items-center'},
+        e('div', null,
+          e('h1', {className: 'text-3xl font-bold text-emerald-300'}, char.name),
+          e('p', {className: 'text-lg opacity-90'}, 'Wood Elf Rogue 8 (Arcane Trickster)')
+        ),
+        e('button', {onClick: rest, className: 'bg-purple-600 px-4 py-2 rounded-lg'}, 'Long Rest')
+      )
+    ),
+    
+    e('div', {className: 'grid lg:grid-cols-3 gap-6'},
+      e('div', {className: 'space-y-6'},
+        e('div', {className: 'bg-slate-800/50 rounded-xl p-4 border border-slate-700/50'},
+          e('h2', {className: 'font-bold mb-3 text-purple-300'}, 'Ability Scores'),
+          e('div', {className: 'grid grid-cols-3 gap-2'},
+            [["STR", char.str], ["DEX", char.dex], ["CON", char.con], ["INT", char.int], ["WIS", char.wis], ["CHA", char.cha]].map(([l, s]) =>
+              e('div', {key: l, className: 'bg-slate-700 rounded-lg p-2 text-center'},
+                e('div', {className: 'text-xs opacity-70'}, l),
+                e('div', {className: 'text-2xl font-bold text-purple-300'}, fmt(mod(s))),
+                e('div', {className: 'text-xs opacity-70'}, s)
+              )
+            )
+          )
+        ),
+        
+        e('div', {className: 'bg-slate-800/50 rounded-xl p-4 border border-slate-700/50'},
+          e('h2', {className: 'font-bold mb-3 text-red-300'}, 'Combat'),
+          e('div', {className: 'grid grid-cols-2 gap-2'},
+            [["AC", char.ac], ["INIT", fmt(mod(char.dex) + 5)], ["SPEED", char.speed + "ft"], ["PROF", "+3"]].map(([l, v]) =>
+              e('div', {key: l, className: 'bg-slate-700 rounded-lg p-3 text-center'},
+                e('div', {className: 'text-xs opacity-70'}, l),
+                e('div', {className: 'text-xl font-bold text-red-300'}, v)
+              )
+            )
+          )
+        ),
+        
+        e('div', {className: 'bg-red-900/50 rounded-xl p-4 border border-red-700/50'},
+          e('h2', {className: 'font-bold mb-3'}, 'Hit Points'),
+          e('input', {
+            type: 'number', value: char.hp,
+            onChange: ev => setChar({...char, hp: parseInt(ev.target.value || "0")}),
+            className: 'w-full bg-red-950/80 rounded-lg px-4 py-2 text-3xl font-bold text-center mb-2'
+          }),
+          e('div', {className: 'flex gap-2'},
+            e('div', {className: 'flex-1 bg-red-950/50 rounded-lg p-2 text-center'},
+              e('div', {className: 'text-xs opacity-70'}, 'Max'),
+              e('div', {className: 'font-bold'}, char.maxHP)
+            ),
+            e('div', {className: 'flex-1'},
+              e('div', {className: 'text-xs opacity-70 mb-1'}, 'Temp'),
+              e('input', {
+                type: 'number', value: char.tempHP,
+                onChange: ev => setChar({...char, tempHP: parseInt(ev.target.value || "0")}),
+                className: 'w-full bg-red-950/80 rounded-lg px-2 py-1 text-center'
+              })
+            )
+          )
+        ),
+        
+        e('div', {className: 'bg-slate-800/50 rounded-xl p-4 border border-slate-700/50'},
+          e('h2', {className: 'font-bold mb-3 text-red-300'}, 'Death Saves'),
+          e('div', {className: 'space-y-2'},
+            e('div', null,
+              e('div', {className: 'text-sm mb-1 text-green-400'}, 'Successes'),
+              e('div', {className: 'flex gap-1'},
+                [0, 1, 2].map(i =>
+                  e('button', {
+                    key: i,
+                    onClick: () => setChar({...char, deathS: char.deathS === i + 1 ? i : i + 1}),
+                    className: `flex-1 h-6 rounded ${i < char.deathS ? "bg-green-600" : "bg-slate-700/50"}`
+                  })
+                )
+              )
+            ),
+            e('div', null,
+              e('div', {className: 'text-sm mb-1 text-red-400'}, 'Failures'),
+              e('div', {className: 'flex gap-1'},
+                [0, 1, 2].map(i =>
+                  e('button', {
+                    key: i,
+                    onClick: () => setChar({...char, deathF: char.deathF === i + 1 ? i : i + 1}),
+                    className: `flex-1 h-6 rounded ${i < char.deathF ? "bg-red-600" : "bg-slate-700/50"}`
+                  })
+                )
+              )
+            )
+          )
+        )
+      ),
+      
+      e('div', {className: 'lg:col-span-2 space-y-6'},
+        e('div', {className: 'bg-indigo-900/30 rounded-xl p-4 border border-indigo-700/50'},
+          e('h2', {className: 'font-bold mb-3 text-indigo-300'}, 'Attacks'),
+          e('div', {className: 'grid md:grid-cols-2 gap-3'},
+            e('div', {className: 'bg-slate-800/50 rounded-lg p-3'},
+              e('h3', {className: 'font-bold mb-1'}, 'Shortbow'),
+              e('div', {className: 'text-sm opacity-80'}, '+7 to hit, 1d6+4 + 4d6 sneak')
+            ),
+            e('div', {className: 'bg-slate-800/50 rounded-lg p-3'},
+              e('h3', {className: 'font-bold mb-1'}, 'Magical Dagger'),
+              e('div', {className: 'text-sm opacity-80'}, '+7 to hit, 1d4+4 + 4d6 sneak')
+            )
+          )
+        ),
+        
+        e('div', {className: 'bg-purple-900/30 rounded-xl p-4 border border-purple-700/50'},
+          e('h2', {className: 'font-bold mb-3 text-purple-300'}, 'Spells (DC 14, +6 attack)'),
+          e('div', {className: 'mb-3'},
+            e('div', {className: 'font-bold text-sm mb-1'}, 'Cantrips'),
+            e('div', {className: 'text-sm opacity-80'}, 'Mage Hand, Minor Illusion, Shocking Grasp')
+          ),
+          e('div', {className: 'mb-2'},
+            e('div', {className: 'flex justify-between mb-1'},
+              e('span', {className: 'font-bold text-sm'}, '1st Level'),
+              e('span', {className: 'text-sm'}, slots.l1 + '/4')
+            ),
+            e('div', {className: 'flex gap-1 mb-1'},
+              [0,1,2,3].map(i =>
+                e('button', {
+                  key: i,
+                  onClick: () => setSlots({...slots, l1: i < slots.l1 ? i : i + 1}),
+                  className: `flex-1 h-2 rounded ${i < slots.l1 ? "bg-slate-600" : "bg-purple-500"}`
+                })
+              )
+            ),
+            e('div', {className: 'text-sm opacity-80'}, 'Disguise Self, Silent Image, Tasha\'s, Find Familiar')
+          ),
+          e('div', null,
+            e('div', {className: 'flex justify-between mb-1'},
+              e('span', {className: 'font-bold text-sm'}, '2nd Level'),
+              e('span', {className: 'text-sm'}, slots.l2 + '/2')
+            ),
+            e('div', {className: 'flex gap-1 mb-1'},
+              [0,1].map(i =>
+                e('button', {
+                  key: i,
+                  onClick: () => setSlots({...slots, l2: i < slots.l2 ? i : i + 1}),
+                  className: `flex-1 h-2 rounded ${i < slots.l2 ? "bg-slate-600" : "bg-purple-500"}`
+                })
+              )
+            ),
+            e('div', {className: 'text-sm opacity-80'}, 'Mirror Image, Misty Step')
+          )
+        ),
+        
+        e('div', {className: 'bg-slate-800/50 rounded-xl p-4 border border-slate-700/50'},
+          e('h2', {className: 'font-bold mb-3 text-orange-300'}, 'Turn'),
+          e('div', {className: 'grid grid-cols-3 gap-2'},
+            e('button', {
+              onClick: () => setTurn({...turn, a: !turn.a}),
+              className: `py-2 rounded-lg font-medium ${turn.a ? "bg-slate-600" : "bg-orange-600"}`
+            }, 'Action'),
+            e('button', {
+              onClick: () => setTurn({...turn, b: !turn.b}),
+              className: `py-2 rounded-lg font-medium ${turn.b ? "bg-slate-600" : "bg-yellow-600"}`
+            }, 'Bonus'),
+            e('button', {
+              onClick: () => setTurn({...turn, r: !turn.r}),
+              className: `py-2 rounded-lg font-medium ${turn.r ? "bg-slate-600" : "bg-blue-600"}`
+            }, 'Reaction')
+          )
+        ),
+        
+        e('div', {className: 'bg-slate-800/50 rounded-xl p-4 border border-slate-700/50'},
+          e('h2', {className: 'font-bold mb-3 text-cyan-300'}, 'Conditions'),
+          e('div', {className: 'grid grid-cols-3 md:grid-cols-5 gap-2'},
+            condList.map(c =>
+              e('button', {
+                key: c,
+                onClick: () => setCond(p => p.includes(c) ? p.filter(x => x !== c) : [...p, c]),
+                className: `py-2 rounded-lg text-xs font-medium ${cond.includes(c) ? "bg-red-600" : "bg-slate-700/50"}`
+              }, c)
+            )
+          )
+        ),
+        
+        e('div', {className: 'bg-yellow-900/20 rounded-xl p-4 border border-yellow-700/50'},
+          e('h2', {className: 'font-bold mb-2 text-yellow-300'}, 'Features'),
+          e('div', {className: 'grid md:grid-cols-2 gap-2 text-sm'},
+            e('div', null, e('b', null, 'Alert:'), ' +5 init, no surprise'),
+            e('div', null, e('b', null, 'Mobile:'), ' +10 speed, no OA'),
+            e('div', null, e('b', null, 'Cunning Action:'), ' Bonus Dash/Disengage/Hide'),
+            e('div', null, e('b', null, 'Uncanny Dodge:'), ' Reaction halve damage'),
+            e('div', null, e('b', null, 'Evasion:'), ' DEX save: 0 or ½ damage'),
+            e('div', null, e('b', null, 'Sneak Attack:'), ' 4d6 once/turn')
+          )
+        )
+      )
+    )
+  );
+}
+
+ReactDOM.render(e(App), document.getElementById('app'));
+</script>
+</body>
+</html>

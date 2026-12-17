@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPR/GPM — Structural Persistence at the Golden Ratio</title>
+<meta name="description" content="The Gravitational Pressure Model and Structured Persistence Regime: galactic dynamics from a self-organised critical scalar field. Papers, data, and an interactive 3D simulator.">
+<meta name="author" content="Christopher Peterson">
+<style>
+  :root {
+    --bg: #050814;
+    --bg-2: #0a0f24;
+    --bg-panel: rgba(16, 22, 46, 0.6);
+    --text: #e8ecf7;
+    --text-muted: #9aa3bd;
+    --text-dim: #5a6278;
+    --accent: #5dcaa5;
+    --accent-2: #378add;
+    --accent-3: #d85a30;
+    --accent-phi: #f0c878;
+    --border: rgba(255,255,255,0.08);
+    --border-bright: rgba(255,255,255,0.18);
+    --mono: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
+    --serif: 'Cambria', Georgia, 'Times New Roman', serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #000;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  a { color: var(--accent-2); text-decoration: none; transition: color 0.15s; }
+  a:hover { color: var(--accent); }
+
+  /* === Animated background field === */
+  .bg-field {
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse at 20% 30%, rgba(55,138,221,0.15) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 20%, rgba(240,200,120,0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at 60% 80%, rgba(93,202,165,0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at 10% 90%, rgba(216,90,48,0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at top, #0a1230 0%, #050814 50%, #02030a 100%);
+    animation: drift 40s ease-in-out infinite alternate;
+  }
+  @keyframes drift {
+    0%   { filter: hue-rotate(0deg) brightness(1); }
+    50%  { filter: hue-rotate(15deg) brightness(1.05); }
+    100% { filter: hue-rotate(-15deg) brightness(0.95); }
+  }
+  .stars-layer {
+    position: fixed; inset: 0; z-index: 0;
+    pointer-events: none;
+    opacity: 0.4;
+  }
+  .scanlines {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg, transparent 0, transparent 3px, rgba(0,0,0,0.08) 3px, rgba(0,0,0,0.08) 4px
+    );
+    mix-blend-mode: overlay;
+    z-index: 2;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 3;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 60px 32px 80px;
+  }
+
+  /* === HERO === */
+  .hero {
+    min-height: 72vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 40px 0 60px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+  .hero::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0;
+    width: 120px; height: 1px;
+    background: linear-gradient(90deg, var(--accent-phi), transparent);
+  }
+
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-family: var(--mono);
+    margin: 0 0 24px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.85); }
+  }
+
+  h1.title {
+    font-size: clamp(36px, 7vw, 72px);
+    font-weight: 200;
+    line-height: 1.02;
+    margin: 0 0 24px;
+    letter-spacing: -0.02em;
+  }
+  h1.title .phi {
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--accent-phi);
+    font-weight: 300;
+    position: relative;
+    text-shadow: 0 0 40px rgba(240,200,120,0.3);
+  }
+  h1.title .hl {
+    color: var(--accent);
+    font-weight: 300;
+  }
+
+  .subtitle {
+    font-size: clamp(16px, 1.8vw, 20px);
+    color: var(--text-muted);
+    max-width: 620px;
+    line-height: 1.55;
+    margin: 0 0 36px;
+    font-weight: 300;
+  }
+
+  .byline {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    margin-bottom: 40px;
+  }
+  .byline span::before { content: '· '; color: var(--border-bright); }
+  .byline span:first-child::before { content: ''; }
+
+  .cta-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 22px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+    color: var(--text);
+  }
+  .cta.primary {
+    background: var(--accent-phi);
+    color: #3a2b08;
+    border-color: var(--accent-phi);
+    box-shadow: 0 0 24px rgba(240,200,120,0.3);
+  }
+  .cta.primary:hover {
+    background: #fcd98c;
+    box-shadow: 0 0 36px rgba(240,200,120,0.5);
+    transform: translateY(-1px);
+  }
+  .cta:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(93,202,165,0.06);
+  }
+  .cta .arr {
+    transition: transform 0.2s;
+    display: inline-block;
+  }
+  .cta:hover .arr { transform: translateX(3px); }
+
+  /* === SECTION === */
+  section.block {
+    padding: 60px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  section.block:last-of-type { border-bottom: none; }
+
+  .section-label {
+    font-size: 11px;
+    letter-spacing: 2.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-family: var(--mono);
+    margin: 0 0 16px;
+    font-weight: 500;
+  }
+  h2.section-title {
+    font-size: clamp(24px, 3.5vw, 34px);
+    font-weight: 300;
+    line-height: 1.2;
+    margin: 0 0 14px;
+    letter-spacing: -0.015em;
+  }
+  .section-lede {
+    font-size: 16px;
+    color: var(--text-muted);
+    max-width: 720px;
+    margin: 0 0 32px;
+  }
+
+  /* === PAPERS GRID === */
+  .papers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .paper-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: all 0.2s;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+  .paper-card:hover {
+    border-color: var(--border-bright);
+    transform: translateY(-2px);
+  }
+  .paper-card .status {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    margin: 0 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .paper-card .status.published { color: var(--accent); }
+  .paper-card .status.published::before { content: '●'; font-size: 10px; }
+  .paper-card .status.preprint { color: var(--accent-2); }
+  .paper-card .status.preprint::before { content: '○'; font-size: 10px; }
+  .paper-card .status.draft { color: var(--accent-3); }
+  .paper-card .status.draft::before { content: '◐'; font-size: 10px; }
+
+  .paper-card h3 {
+    font-size: 17px;
+    font-weight: 500;
+    line-height: 1.35;
+    margin: 0 0 10px;
+    color: var(--text);
+  }
+  .paper-card p {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    line-height: 1.55;
+    margin: 0 0 16px;
+    flex: 1;
+  }
+  .paper-card .paper-meta {
+    font-size: 11px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .paper-card .paper-meta a {
+    color: var(--accent-2);
+  }
+
+  /* === CONCEPT CARDS === */
+  .concepts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+  }
+  .concept {
+    padding: 20px;
+    border-left: 2px solid var(--accent);
+    background: rgba(255,255,255,0.02);
+    border-radius: 0 8px 8px 0;
+  }
+  .concept.gold { border-left-color: var(--accent-phi); }
+  .concept.blue { border-left-color: var(--accent-2); }
+  .concept.coral { border-left-color: var(--accent-3); }
+  .concept h4 {
+    font-size: 12px;
+    font-family: var(--mono);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin: 0 0 8px;
+    color: var(--text);
+  }
+  .concept p {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 0;
+    line-height: 1.55;
+  }
+  .concept em {
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--accent-phi);
+  }
+  .concept code {
+    background: rgba(0,0,0,0.3);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 12px;
+    color: var(--accent-2);
+    font-family: var(--mono);
+  }
+
+  /* === SIM PREVIEW === */
+  .sim-preview {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 36px;
+    background: var(--bg-panel);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    position: relative;
+    overflow: hidden;
+  }
+  .sim-preview::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 30% 40%, rgba(240,200,120,0.08), transparent 50%),
+      radial-gradient(circle at 70% 60%, rgba(93,202,165,0.08), transparent 50%);
+    pointer-events: none;
+  }
+  .sim-preview-inner {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 32px;
+    align-items: center;
+  }
+  @media (max-width: 700px) {
+    .sim-preview-inner { grid-template-columns: 1fr; }
+  }
+  .sim-preview h3 {
+    font-size: 22px;
+    font-weight: 400;
+    margin: 0 0 14px;
+    line-height: 1.3;
+  }
+  .sim-preview p {
+    font-size: 14px;
+    color: var(--text-muted);
+    line-height: 1.6;
+    margin: 0 0 18px;
+  }
+  .sim-preview ul {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 20px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .sim-preview ul li {
+    padding: 4px 0 4px 20px;
+    position: relative;
+  }
+  .sim-preview ul li::before {
+    content: '▸';
+    position: absolute;
+    left: 0;
+    color: var(--accent);
+    font-size: 10px;
+  }
+
+  /* Inline sim preview canvas */
+  .preview-canvas-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: radial-gradient(ellipse at center, #0a1532, #030514);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  #preview-canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .preview-label {
+    position: absolute;
+    top: 10px; left: 12px;
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: var(--accent);
+    opacity: 0.8;
+  }
+
+  /* === FOOTER === */
+  footer {
+    margin-top: 60px;
+    padding: 32px 0 0;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-dim);
+  }
+  footer .license {
+    max-width: 400px;
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-field"></div>
+<canvas class="stars-layer" id="stars"></canvas>
+<div class="scanlines"></div>
+
+<div class="wrap">
+
+  <!-- HERO -->
+  <section class="hero">
+    <p class="eyebrow">SPR / GPM research programme · April 2026</p>
+    <h1 class="title">
+      Galactic dynamics<br>
+      from a <span class="phi">golden-ratio</span><br>
+      <span class="hl">critical field</span>.
+    </h1>
+    <p class="subtitle">
+      A conservative scalar-field theory of structured gravitational coherence. Rotation curves without dark matter, light propagation without spacetime curvature, and a unifying fixed point tying it all to the golden ratio <em style="font-family: var(--serif); font-style: italic; color: var(--accent-phi);">φ</em>.
+    </p>
+
+    <div class="byline">
+      <span>Christopher Peterson</span>
+      <span>Independent researcher</span>
+      <span><a href="https://orcid.org/0009-0006-8422-2453" target="_blank" rel="noopener">ORCID 0009-0006-8422-2453</a></span>
+    </div>
+
+    <div class="cta-row">
+      <a href="SPR_GPM_Field_Simulator_3D.html" class="cta primary">
+        Launch 3D simulator <span class="arr">→</span>
+      </a>
+      <a href="#papers" class="cta">
+        Read the papers <span class="arr">↓</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- CONCEPTS -->
+  <section class="block">
+    <p class="section-label">// The core claim</p>
+    <h2 class="section-title">One fixed point. Five observables.</h2>
+    <p class="section-lede">
+      Both the driven–dissipative SPR operator system and the conservative GPM scalar field converge on the same self-consistency equation, <em>x² = x + 1</em>. Its positive root is the golden ratio. Every major observable in the framework traces back to this single balance point.
+    </p>
+
+    <div class="concepts">
+      <div class="concept gold">
+        <h4>Field equilibrium mode</h4>
+        <p>SPR detune ratio <code>δ_P/δ_E = φ</code> extremises structural persistence — the system sits exactly at the linear/nonlinear balance point of a self-organised critical system.</p>
+      </div>
+      <div class="concept gold">
+        <h4>Disc soliton eigenvalue</h4>
+        <p>The GPM rotating-soliton equation has eigenvalue <code>P = φ</code> from its variational condition, derived independently from SPR but landing on the same constant.</p>
+      </div>
+      <div class="concept">
+        <h4>Rotation curves</h4>
+        <p>Flat rotation curves from a single scaling: <code>V_f / U = 1/φ</code>. Zero free parameters per galaxy. Tested on 129 SPARC galaxies.</p>
+      </div>
+      <div class="concept blue">
+        <h4>Light bending + Shapiro</h4>
+        <p>Light as a phase-mode of the field, deflected by structural-density gradients. Reproduces GR weak-field tests under one universal coupling <code>K = 2G/c²</code>.</p>
+      </div>
+      <div class="concept coral">
+        <h4>Preferred stellar scales</h4>
+        <p>Self-organised critical systems produce characteristic correlation scales. Gaia DR3 detection at 38–79 pc replicates across independent fields and galaxies.</p>
+      </div>
+      <div class="concept">
+        <h4>Regime classification</h4>
+        <p>Coherent structure holds only in a narrow band around <code>φ</code>. Below: over-synchronisation and collapse. Above: frozen static noise.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SIM PREVIEW -->
+  <section class="block">
+    <p class="section-label">// Interactive artefact</p>
+    <h2 class="section-title">Tune the ratio. Watch the critical manifold hold.</h2>
+
+    <div class="sim-preview">
+      <div class="sim-preview-inner">
+        <div class="preview-canvas-wrap">
+          <span class="preview-label">live_preview · P/E coupled field</span>
+          <canvas id="preview-canvas" width="180" height="180"></canvas>
+        </div>
+        <div>
+          <h3>SPR/GPM field simulator</h3>
+          <p>A live 3D render of the coupled P/E scalar-field dynamics. Drag to orbit, zoom to inspect, sweep the detune ratio and watch coherent cores rise and fall as the system passes through the Field Equilibrium Mode.</p>
+          <ul>
+            <li>Fully 3D height-field with vertex-coloured coherence bloom</li>
+            <li>Regime-dynamic palette — gold at φ, crimson collapsing, cyan frozen</li>
+            <li>Live persistence plot with regime classification</li>
+            <li>CSV data export for offline analysis</li>
+            <li>No dependencies — single HTML file</li>
+          </ul>
+          <a href="SPR_GPM_Field_Simulator_3D.html" class="cta primary">
+            Open simulator <span class="arr">→</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAPERS -->
+  <section class="block" id="papers">
+    <p class="section-label">// Publications</p>
+    <h2 class="section-title">Papers in the programme</h2>
+    <p class="section-lede">
+      Each paper stands alone but they interlock. The Gaia result motivates the theoretical work; Paper 2 establishes the correspondence that justifies the reframing; the light paper pushes the framework into direct confrontation with GR.
+    </p>
+
+    <div class="papers-grid">
+      <div class="paper-card">
+        <p class="status published">Published · Zenodo</p>
+        <h3>Preferred Circular Scales in Stellar Distributions</h3>
+        <p>Randomised Hough Transform detection of preferred spatial scales (38–79 pc) in Gaia DR3, replicated across three Milky Way fields and the LMC. Monte Carlo significance at <em>p</em> &lt; 0.05.</p>
+        <p class="paper-meta">
+          DOI: <a href="https://doi.org/10.5281/zenodo.19646938" target="_blank" rel="noopener">10.5281/zenodo.19646938</a>
+        </p>
+      </div>
+
+      <div class="paper-card">
+        <p class="status preprint">Preprint · ready to submit</p>
+        <h3>SPR/GPM Correspondence: A Universal Golden-Ratio Fixed Point</h3>
+        <p>Component-level mapping between the driven–dissipative SPR operator system and the conservative GPM scalar field. Both frameworks' <em>φ</em>-appearances reduce to <em>x² = x + 1</em>.</p>
+        <p class="paper-meta">
+          File: <a href="GPM_Paper2_SPR_Correspondence.pdf" target="_blank">GPM_Paper2_SPR_Correspondence.pdf</a>
+        </p>
+      </div>
+
+      <div class="paper-card">
+        <p class="status preprint">Preprint · ready to submit</p>
+        <h3>Light Propagation under the Gravitational Pressure Model</h3>
+        <p>Derivation of an effective refractive index from the SPR structural functional, yielding a single coupling constraint <em>K = 2G/c²</em> that reproduces both solar light bending and the Shapiro delay.</p>
+        <p class="paper-meta">
+          File: <a href="GPM_Light_Propagation_Paper.pdf" target="_blank">GPM_Light_Propagation_Paper.pdf</a>
+        </p>
+      </div>
+
+      <div class="paper-card">
+        <p class="status draft">In preparation</p>
+        <h3>GPM V6 · Rotation Curves from Scalar Field Solitons</h3>
+        <p>The foundational paper. Disc-soliton derivation, FEM variational eigenvalue, formal rebuttal of the universal-coupling critique, λ-independence proof across 100× parameter range.</p>
+        <p class="paper-meta">Status: arXiv-ready</p>
+      </div>
+
+      <div class="paper-card">
+        <p class="status draft">In preparation</p>
+        <h3>X-ray cluster coupling (Paper 3)</h3>
+        <p>Extension of the GPM framework to galaxy-cluster scales. Interaction of the structural field with hot X-ray gas and the implied modifications to cluster mass estimates.</p>
+        <p class="paper-meta">Status: planning</p>
+      </div>
+
+      <div class="paper-card">
+        <p class="status draft">Open problems</p>
+        <h3>Newton recovery &middot; running-U coupling</h3>
+        <p>Two unresolved threads. The Newton limit of the GPM action (Open Problem 6, draft derivation in progress) and the scale-dependence of the stiffness U (Open Problem 7).</p>
+        <p class="paper-meta">Status: exploratory</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ABOUT -->
+  <section class="block">
+    <p class="section-label">// Context</p>
+    <h2 class="section-title">An independent research programme.</h2>
+    <p class="section-lede" style="max-width: 760px;">
+      This work is developed outside the institutional academic system. Papers are released under CC-BY on Zenodo and invited for open peer review. The source code, simulations, and derivations are made available alongside each paper. If you find the work useful, cite the relevant DOI. If you find it wrong, say so — that&rsquo;s how it gets better.
+    </p>
+    <p class="section-lede" style="max-width: 760px; color: var(--text-dim); font-size: 14px;">
+      The SPR/GPM programme began as a sequence of intuitions about coherence and pressure. It has become, through iteration and adversarial review, a technically specific framework with falsifiable predictions. It reproduces Newtonian gravity, general-relativistic light bending, galactic rotation curves, and the Shapiro delay — all from a single conservative scalar-field action whose distinguished mode is the golden ratio.
+    </p>
+  </section>
+
+  <footer>
+    <div class="license">
+      © 2026 Christopher Peterson · Licensed CC-BY 4.0 · simulations and source available for reuse with attribution
+    </div>
+    <div>
+      <a href="https://orcid.org/0009-0006-8422-2453" target="_blank" rel="noopener">ORCID</a> ·
+      <a href="https://zenodo.org/communities/?q=peterson" target="_blank" rel="noopener">Zenodo</a>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+// Starfield backdrop
+(function() {
+  const canvas = document.getElementById('stars');
+  function draw() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const ctx = canvas.getContext('2d');
+    for (let i = 0; i < 160; i++) {
+      const x = Math.random() * canvas.width;
+      const y = Math.random() * canvas.height;
+      const r = Math.random() * 1.3;
+      ctx.globalAlpha = 0.2 + Math.random() * 0.6;
+      const palette = ['#ffffff', '#e8ecf7', '#f0c878', '#5dcaa5', '#378add'];
+      ctx.fillStyle = palette[Math.floor(Math.random() * palette.length)];
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  draw();
+  window.addEventListener('resize', draw);
+})();
+
+// Mini live preview simulation
+(function() {
+  const canvas = document.getElementById('preview-canvas');
+  if (!canvas) return;
+  const N = 90;
+  canvas.width = N; canvas.height = N;
+  const ctx = canvas.getContext('2d');
+  const imageData = ctx.createImageData(N, N);
+
+  let P = new Float32Array(N*N);
+  let E = new Float32Array(N*N);
+  let Pnew = new Float32Array(N*N);
+  let Enew = new Float32Array(N*N);
+
+  const phi = (1 + Math.sqrt(5))/2;
+  // Slowly sweep ratio around phi so the preview always looks alive
+  let tGlobal = 0;
+
+  function reseed() {
+    for (let i = 0; i < N*N; i++) {
+      P[i] = (Math.random() - 0.5) * 0.3;
+      E[i] = (Math.random() - 0.5) * 0.3;
+    }
+    for (let b = 0; b < 5; b++) {
+      const cx = 15 + Math.random()*(N-30);
+      const cy = 15 + Math.random()*(N-30);
+      const r = 4 + Math.random()*6;
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const dx = x-cx, dy = y-cy;
+          const d2 = dx*dx + dy*dy;
+          if (d2 < r*r*3) {
+            const g = Math.exp(-d2/(r*r)) * 0.5;
+            P[y*N+x] += g * (Math.random() > 0.5 ? 1 : -1);
+            E[y*N+x] += g * (Math.random() > 0.5 ? 1 : -1);
+          }
+        }
+      }
+    }
+  }
+
+  function step(ratio) {
+    const delta_E = 0.12;
+    const delta_P = delta_E * ratio;
+    const omega = 0.9, D = 0.18, lambda = 1.0, dt = 0.18;
+    for (let y = 0; y < N; y++) {
+      const ym = (y - 1 + N) % N;
+      const yp = (y + 1) % N;
+      const rowY = y*N;
+      for (let x = 0; x < N; x++) {
+        const xm = (x - 1 + N) % N;
+        const xp = (x + 1) % N;
+        const idx = rowY + x;
+        const p = P[idx], e = E[idx];
+        const lp = P[rowY+xp] + P[rowY+xm] + P[yp*N+x] + P[ym*N+x] - 4*p;
+        const le = E[rowY+xp] + E[rowY+xm] + E[yp*N+x] + E[ym*N+x] - 4*e;
+        const pe = p*e;
+        const excP = lambda * (e - p*p*p) * 0.5 + 0.4*Math.tanh(pe);
+        const excE = lambda * (p - e*e*e) * 0.5 - 0.4*Math.tanh(pe);
+        const dP = omega * e - delta_P * p + excP + D * lp + (Math.random()-0.5) * 0.012;
+        const dE = -omega * p - delta_E * e + excE + D * le + (Math.random()-0.5) * 0.012;
+        let pn = p + dt * dP;
+        let en = e + dt * dE;
+        if (pn > 2) pn = 2; else if (pn < -2) pn = -2;
+        if (en > 2) en = 2; else if (en < -2) en = -2;
+        Pnew[idx] = pn;
+        Enew[idx] = en;
+      }
+    }
+    const tp = P; P = Pnew; Pnew = tp;
+    const te = E; E = Enew; Enew = te;
+  }
+
+  function render(ratio) {
+    const phiDist = Math.abs(Math.log(ratio/phi));
+    const phiLock = Math.exp(-phiDist * 8);
+    const phiDrift = Math.log(ratio/phi);
+
+    for (let y = 0; y < N; y++) {
+      const yp = (y + 1) % N, ym = (y - 1 + N) % N;
+      const rowY = y*N;
+      for (let x = 0; x < N; x++) {
+        const xp = (x + 1) % N, xm = (x - 1 + N) % N;
+        const idx = rowY + x;
+        const p = P[idx], e = E[idx];
+        const gPx = (P[rowY+xp] - P[rowY+xm]) * 0.5;
+        const gPy = (P[yp*N+x] - P[ym*N+x]) * 0.5;
+        const gEx = (E[rowY+xp] - E[rowY+xm]) * 0.5;
+        const gEy = (E[yp*N+x] - E[ym*N+x]) * 0.5;
+        const S = p*e + gPx*gEx + gPy*gEy;
+        const pN = Math.max(-1, Math.min(1, p));
+        const eN = Math.max(-1, Math.min(1, e));
+        const amp = Math.sqrt(p*p + e*e);
+
+        let rA = 0.04 + Math.max(0,eN)*0.55 + amp*0.15;
+        let gA = 0.05 + amp*0.25 + Math.max(0,pN)*0.2;
+        let bA = 0.15 + Math.max(0,pN)*0.4 + Math.max(0,eN)*0.15;
+
+        let rB, gB, bB;
+        if (phiDrift < 0) {
+          rB = 0.06 + Math.max(0,eN)*0.75 + amp*0.25;
+          gB = 0.03 + amp*0.05;
+          bB = 0.1 + Math.max(0,pN)*0.3 + amp*0.2;
+        } else {
+          rB = 0.03 + amp*0.08;
+          gB = 0.1 + Math.max(0,eN)*0.35 + amp*0.15;
+          bB = 0.2 + Math.max(0,pN)*0.6 + amp*0.2;
+        }
+
+        let r = rA*phiLock + rB*(1-phiLock);
+        let g = gA*phiLock + gB*(1-phiLock);
+        let b = bA*phiLock + bB*(1-phiLock);
+
+        if (S > 0.06) {
+          const boost = Math.min(S*2.2, 1.4);
+          const bR = 0.9*phiLock + 0.2*(1-phiLock);
+          const bB_ = 0.35*phiLock + 0.9*(1-phiLock);
+          r = Math.min(1, r + boost*bR*0.6);
+          g = Math.min(1, g + boost*0.85);
+          b = Math.min(1, b + boost*bB_*0.5);
+        } else if (S < -0.04) {
+          r *= 0.4; g *= 0.4; b *= 0.55;
+        }
+
+        const o = idx * 4;
+        imageData.data[o] = (r*255)|0;
+        imageData.data[o+1] = (g*255)|0;
+        imageData.data[o+2] = (b*255)|0;
+        imageData.data[o+3] = 255;
+      }
+    }
+    const tmp = document.createElement('canvas');
+    tmp.width = N; tmp.height = N;
+    tmp.getContext('2d').putImageData(imageData, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
+  reseed();
+  function loop() {
+    tGlobal += 0.005;
+    // gently drift between 1.2 and 2.1 — always passing through phi
+    const ratio = 1.618 + Math.sin(tGlobal) * 0.5;
+    step(ratio);
+    step(ratio);
+    render(ratio);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+
+</body>
+</html>

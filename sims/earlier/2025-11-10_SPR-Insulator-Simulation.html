@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html>
+<head>
+<style>
+body { margin: 0; background: #1a1a1a; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: Arial; }
+#container { text-align: center; }
+canvas { border: 2px solid #444; display: block; margin: 20px auto; background: #000; }
+#info { color: #0f0; font-size: 14px; margin: 10px 0; font-family: monospace; }
+button { margin: 10px; padding: 8px 20px; background: #333; color: #0f0; border: 1px solid #0f0; cursor: pointer; font-size: 14px; }
+button:hover { background: #0f0; color: #000; }
+</style>
+</head>
+<body>
+<div id="container">
+  <h1 style="color: #0f0;">SPR Field Sim</h1>
+  <canvas id="canvas" width="400" height="400"></canvas>
+  <div id="info">
+    <div>Energy: <span id="energy">0.000</span></div>
+  </div>
+  <div>
+    <button onclick="startStop()">Start/Stop</button>
+    <button onclick="reset()">Reset</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const w = canvas.width;
+const h = canvas.height;
+const size = 32;
+const scale = w / size;
+
+let field = [];
+let running = true;
+
+function init() {
+  field = [];
+  for (let i = 0; i < size; i++) {
+    field[i] = [];
+    for (let j = 0; j < size; j++) {
+      field[i][j] = Math.random() * 0.5 - 0.25;
+    }
+  }
+}
+
+function step() {
+  let newField = [];
+  for (let i = 0; i < size; i++) {
+    newField[i] = [];
+    for (let j = 0; j < size; j++) {
+      let n = field[(i-1+size)%size][j];
+      let s = field[(i+1)%size][j];
+      let e = field[i][(j+1)%size];
+      let w = field[i][(j-1+size)%size];
+      let center = field[i][j];
+      
+      let lap = 0.1 * (n + s + e + w - 4 * center);
+      let nonlin = center * (1 - center * center);
+      
+      newField[i][j] = center + 0.01 * (lap + nonlin + (Math.random() - 0.5) * 0.01);
+    }
+  }
+  field = newField;
+}
+
+function draw() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  
+  let maxE = 0;
+  let energy = 0;
+  
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size; j++) {
+      let val = Math.abs(field[i][j]);
+      energy += val * val;
+      if (val > maxE) maxE = val;
+    }
+  }
+  
+  document.getElementById('energy').textContent = (energy / (size * size)).toFixed(3);
+  
+  for (let i = 0; i < size; i++) {
+    for (let j = 0; j < size; j++) {
+      let val = field[i][j];
+      let normalized = (val + 1) / 2;
+      let r = Math.floor(Math.sin(normalized * Math.PI) * 255);
+      let g = Math.floor(Math.sin(normalized * Math.PI + Math.PI/3) * 255);
+      let b = Math.floor(Math.sin(normalized * Math.PI + 2*Math.PI/3) * 255);
+      
+      ctx.fillStyle = 'rgb(' + Math.max(0,r) + ',' + Math.max(0,g) + ',' + Math.max(0,b) + ')';
+      ctx.fillRect(i * scale, j * scale, scale, scale);
+    }
+  }
+}
+
+function animate() {
+  if (running) {
+    step();
+  }
+  draw();
+  requestAnimationFrame(animate);
+}
+
+function startStop() {
+  running = !running;
+}
+
+function reset() {
+  init();
+}
+
+init();
+animate();
+</script>
+</body>
+</html>

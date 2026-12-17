@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Reuleaux Field — Geometry Sandbox</title>
+<style>
+  :root{
+    --ink:#e8e4d8; --bg:#0c0d10; --panel:#15161b; --line:#2a2c34;
+    --accent:#c9722e; --accent2:#5a8fb0; --void:#9c2b1b; --dim:#7a766c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--ink);
+    font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;overflow:hidden}
+  #c{position:fixed;inset:0;display:block}
+  #panel{position:fixed;top:18px;left:18px;width:284px;
+    background:rgba(21,22,27,.92);border:1px solid var(--line);
+    border-radius:4px;padding:16px 16px 14px;backdrop-filter:blur(6px);
+    font-size:11.5px;letter-spacing:.02em}
+  #panel h1{font-size:12px;font-weight:600;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:2px}
+  #panel .sub{font-size:9.5px;color:var(--dim);margin-bottom:14px;
+    letter-spacing:.05em}
+  .row{display:flex;align-items:center;justify-content:space-between;
+    margin:11px 0 4px;color:var(--ink)}
+  .row label{font-size:10.5px;color:var(--ink);letter-spacing:.04em}
+  .row .val{font-size:10.5px;color:var(--accent2);font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none;width:100%;height:3px;
+    background:var(--line);border-radius:2px;outline:none;margin:6px 0 2px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;
+    width:13px;height:13px;border-radius:50%;background:var(--accent);
+    cursor:pointer;border:2px solid var(--bg)}
+  .btnrow{display:flex;gap:6px;margin-top:13px;flex-wrap:wrap}
+  button{flex:1;min-width:78px;background:var(--panel);color:var(--ink);
+    border:1px solid var(--line);padding:8px 6px;border-radius:3px;
+    font-family:inherit;font-size:10px;letter-spacing:.06em;cursor:pointer;
+    text-transform:uppercase;transition:.15s}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+  .hr{height:1px;background:var(--line);margin:14px 0 4px}
+  .hint{position:fixed;bottom:14px;left:18px;font-size:9.5px;
+    color:var(--dim);letter-spacing:.05em;line-height:1.6}
+  .tag{position:fixed;top:18px;right:18px;font-size:9px;color:var(--dim);
+    letter-spacing:.12em;text-transform:uppercase;text-align:right;line-height:1.7}
+  .pick{position:fixed;bottom:14px;right:18px;font-size:10px;
+    color:var(--accent2);letter-spacing:.04em}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <h1>Reuleaux Field</h1>
+  <div class="sub">geometry sandbox · no claims · for the eye</div>
+
+  <div class="row"><label>Body</label>
+    <span class="val" id="bodyName">Reuleaux tetra</span></div>
+  <div class="btnrow">
+    <button id="bReu" class="on">Reuleaux</button>
+    <button id="bMei">Meissner-ish</button>
+  </div>
+
+  <div class="hr"></div>
+
+  <div class="row"><label>Spin speed</label>
+    <span class="val" id="vSpeed">0.40</span></div>
+  <input type="range" id="speed" min="0" max="3" step="0.01" value="0.4"/>
+
+  <div class="row"><label>Sync plane tilt</label>
+    <span class="val" id="vTilt">0°</span></div>
+  <input type="range" id="tilt" min="0" max="180" step="1" value="0"/>
+
+  <div class="btnrow">
+    <button id="sync">Sync all</button>
+    <button id="randomize">Randomize</button>
+  </div>
+
+  <div class="hr"></div>
+
+  <div class="row"><label>View</label>
+    <span class="val" id="vMode">Solids</span></div>
+  <div class="btnrow">
+    <button id="mSolid" class="on">Solids</button>
+    <button id="mVoid">Void only</button>
+  </div>
+
+  <div class="btnrow">
+    <button id="camspin">Camera orbit</button>
+    <button id="cap">Screen cap</button>
+  </div>
+</div>
+
+<div class="tag">9 × 9 grid · 81 bodies<br/>drag = orbit · scroll = zoom<br/>right-drag = pan</div>
+<div class="hint">click a body to select it · selected body spins<br/>
+independently until you press SYNC</div>
+<div class="pick" id="pick">selected: none</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const S = {
+  speed:0.4, tilt:0, synced:false, voidMode:false,
+  camOrbit:false, selected:-1, body:'reuleaux'
+};
+
+// ---- scene ----
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0c0d10);
+scene.fog = new THREE.FogExp2(0x0c0d10, 0.018);
+
+const cam = new THREE.PerspectiveCamera(48, innerWidth/innerHeight, 0.1, 500);
+cam.position.set(14, 12, 20);
+
+const renderer = new THREE.WebGLRenderer({
+  canvas:document.getElementById('c'), antialias:true, preserveDrawingBuffer:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+
+// lights
+scene.add(new THREE.AmbientLight(0x404550, 0.7));
+const key = new THREE.DirectionalLight(0xfff0e0, 1.1);
+key.position.set(10,18,8); scene.add(key);
+const rim = new THREE.DirectionalLight(0x5a8fb0, 0.5);
+rim.position.set(-12,4,-10); scene.add(rim);
+
+// ---- orbit controls (minimal hand-rolled) ----
+let drag=false, pan=false, px=0, py=0;
+let theta=0.7, phi=0.9, rad=28, tx=0, ty=0;
+const cv = renderer.domElement;
+cv.addEventListener('mousedown',e=>{
+  if(e.button===2){pan=true} else {drag=true}
+  px=e.clientX; py=e.clientY;
+});
+addEventListener('mouseup',()=>{drag=false;pan=false});
+addEventListener('mousemove',e=>{
+  const dx=e.clientX-px, dy=e.clientY-py; px=e.clientX; py=e.clientY;
+  if(drag){ theta-=dx*0.005; phi=Math.max(0.05,Math.min(Math.PI-0.05,phi-dy*0.005)); }
+  if(pan){ tx-=dx*0.03; ty+=dy*0.03; }
+});
+cv.addEventListener('wheel',e=>{ rad=Math.max(6,Math.min(90,rad+e.deltaY*0.02)); e.preventDefault();},{passive:false});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+
+function updateCam(){
+  if(S.camOrbit) theta+=0.0026;
+  cam.position.set(
+    tx + rad*Math.sin(phi)*Math.cos(theta),
+    ty + rad*Math.cos(phi),
+    rad*Math.sin(phi)*Math.sin(theta));
+  cam.lookAt(tx,ty,0);
+}
+
+// ---- geometry: Reuleaux tetra via ball-intersection sampling ----
+function tetraVerts(){
+  let v=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(p=>new THREE.Vector3(...p));
+  const e=v[0].distanceTo(v[1]); v=v.map(p=>p.multiplyScalar(1/e));
+  return v;
+}
+const TV = tetraVerts();
+const BALL = 1.0;
+
+function buildBody(meissner){
+  // ray from centroid; surface = nearest ball-intersection boundary.
+  const c=new THREE.Vector3();TV.forEach(p=>c.add(p));c.multiplyScalar(0.25);
+  const NU=46, NV=46, pos=[], idx=[];
+  for(let i=0;i<NU;i++){
+    const a=Math.PI*i/(NU-1);
+    for(let j=0;j<NV;j++){
+      const b=2*Math.PI*j/(NV-1);
+      const d=new THREE.Vector3(Math.sin(a)*Math.cos(b),
+        Math.sin(a)*Math.sin(b),Math.cos(a));
+      let tmin=Infinity;
+      for(const vk of TV){
+        const oc=c.clone().sub(vk);
+        const A=d.dot(d), B=2*oc.dot(d), C=oc.dot(oc)-BALL*BALL;
+        const disc=B*B-4*A*C; if(disc<0) continue;
+        for(const t of [(-B+Math.sqrt(disc))/(2*A),(-B-Math.sqrt(disc))/(2*A)]){
+          if(t>1e-4){
+            const P=c.clone().add(d.clone().multiplyScalar(t));
+            let ok=true;
+            for(const vv of TV) if(P.distanceTo(vv)>BALL+1e-4){ok=false;break;}
+            if(ok && t<tmin) tmin=t;
+          }
+        }
+      }
+      let r = isFinite(tmin)? tmin : 0.0;
+      // Meissner-ish: very subtle flatten of 3 edges (visual nudge only)
+      if(meissner){
+        const k = 0.5+0.5*Math.cos(3*b);
+        r *= (1 - 0.03*k);
+      }
+      const P=c.clone().add(d.clone().multiplyScalar(r));
+      pos.push(P.x,P.y,P.z);
+    }
+  }
+  for(let i=0;i<NU-1;i++)for(let j=0;j<NV-1;j++){
+    const a=i*NV+j,b=a+1,d=a+NV,e=d+1;
+    idx.push(a,d,b, b,d,e);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+let geoReu=buildBody(false), geoMei=buildBody(true);
+
+const matSolid = new THREE.MeshStandardMaterial({
+  color:0x8fa6c4, roughness:0.55, metalness:0.1, flatShading:false});
+const matSel = new THREE.MeshStandardMaterial({
+  color:0xc9722e, roughness:0.4, metalness:0.15});
+// void mode: bodies become near-invisible cavities; we render them as
+// dark cut-outs so the NEGATIVE space reads as the subject.
+const matVoidBody = new THREE.MeshStandardMaterial({
+  color:0x0c0d10, roughness:1, metalness:0, transparent:true, opacity:0.0});
+
+const N=9, GAP=2.18;
+const grid=[];
+const root=new THREE.Group(); scene.add(root);
+for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+  const m=new THREE.Mesh(geoReu, matSolid.clone());
+  m.position.set((i-(N-1)/2)*GAP, 0, (j-(N-1)/2)*GAP);
+  m.userData={ phase:Math.random()*Math.PI*2,
+    axis:new THREE.Vector3(0,1,0), idx:i*N+j };
+  root.add(m); grid.push(m);
+}
+
+// void-mode backdrop box so empty space is visible as a volume
+const voidBox = new THREE.Mesh(
+  new THREE.BoxGeometry(N*GAP+2, 4, N*GAP+2),
+  new THREE.MeshStandardMaterial({color:0x9c2b1b, roughness:1,
+    side:THREE.BackSide, transparent:true, opacity:0.0}));
+scene.add(voidBox);
+
+// ---- picking ----
+const ray=new THREE.Raycaster(), mouse=new THREE.Vector2();
+cv.addEventListener('click',e=>{
+  if(Math.abs(e.clientX-px)>3) return;
+  mouse.x=(e.clientX/innerWidth)*2-1;
+  mouse.y=-(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(mouse,cam);
+  const hit=ray.intersectObjects(grid);
+  if(hit.length){ S.selected=hit[0].object.userData.idx;
+    document.getElementById('pick').textContent=
+      'selected: body '+S.selected; }
+});
+
+// ---- UI ----
+const $=id=>document.getElementById(id);
+$('speed').oninput=e=>{S.speed=+e.target.value;
+  $('vSpeed').textContent=S.speed.toFixed(2);};
+$('tilt').oninput=e=>{S.tilt=+e.target.value*Math.PI/180;
+  $('vTilt').textContent=e.target.value+'°';};
+$('sync').onclick=()=>{S.synced=!S.synced;
+  $('sync').classList.toggle('on',S.synced);
+  if(S.synced) grid.forEach(m=>m.userData.phase=0);};
+$('randomize').onclick=()=>{S.synced=false;$('sync').classList.remove('on');
+  grid.forEach(m=>{m.userData.phase=Math.random()*Math.PI*2;
+    m.userData.axis=new THREE.Vector3(Math.random()-.5,
+      Math.random()-.5,Math.random()-.5).normalize();});};
+$('camspin').onclick=()=>{S.camOrbit=!S.camOrbit;
+  $('camspin').classList.toggle('on',S.camOrbit);};
+$('bReu').onclick=()=>{S.body='reuleaux';$('bReu').classList.add('on');
+  $('bMei').classList.remove('on');$('bodyName').textContent='Reuleaux tetra';
+  grid.forEach(m=>m.geometry=geoReu);};
+$('bMei').onclick=()=>{S.body='meissner';$('bMei').classList.add('on');
+  $('bReu').classList.remove('on');$('bodyName').textContent='Meissner-ish';
+  grid.forEach(m=>m.geometry=geoMei);};
+$('mSolid').onclick=()=>setVoid(false);
+$('mVoid').onclick=()=>setVoid(true);
+function setVoid(v){
+  S.voidMode=v;
+  $('mSolid').classList.toggle('on',!v);
+  $('mVoid').classList.toggle('on',v);
+  $('vMode').textContent=v?'Void only':'Solids';
+  voidBox.material.opacity = v?0.16:0.0;
+  scene.fog.density = v?0.040:0.018;
+}
+$('cap').onclick=()=>{
+  renderer.render(scene,cam);
+  const a=document.createElement('a');
+  a.download='reuleaux_field_'+Date.now()+'.png';
+  a.href=renderer.domElement.toDataURL('image/png'); a.click();
+};
+
+// ---- animate ----
+let tprev=performance.now();
+function loop(now){
+  const dt=(now-tprev)/1000; tprev=now;
+  const syncAxis=new THREE.Vector3(
+    Math.sin(S.tilt),Math.cos(S.tilt),0).normalize();
+  for(const m of grid){
+    const sel = m.userData.idx===S.selected;
+    if(S.synced){
+      m.userData.phase += S.speed*dt;
+      m.setRotationFromAxisAngle(syncAxis, m.userData.phase);
+    } else if(sel){
+      m.userData.phase += S.speed*dt*1.0;
+      m.setRotationFromAxisAngle(new THREE.Vector3(0,1,0),m.userData.phase);
+    } else {
+      m.userData.phase += S.speed*dt*0.6;
+      m.setRotationFromAxisAngle(m.userData.axis, m.userData.phase);
+    }
+    // material state
+    if(S.voidMode){ m.material=matVoidBody; }
+    else { m.material = sel?matSel:matSolid; }
+  }
+  updateCam();
+  renderer.render(scene,cam);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+addEventListener('resize',()=>{
+  cam.aspect=innerWidth/innerHeight; cam.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>

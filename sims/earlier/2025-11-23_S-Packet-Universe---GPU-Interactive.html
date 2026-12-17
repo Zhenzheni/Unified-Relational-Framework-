@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Structural Persistence Model</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: #000011;
+            color: #00ffff;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        #container {
+            display: flex;
+            height: 100vh;
+        }
+
+        canvas {
+            flex: 1;
+            background: #000;
+            display: block;
+        }
+
+        .control-panel {
+            width: 340px;
+            background: rgba(0, 20, 40, 0.95);
+            padding: 12px;
+            border-left: 2px solid #00ffff;
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.3);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 10px;
+        }
+
+        h2 {
+            color: #00ffff;
+            text-align: center;
+            font-size: 14px;
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 6px 10px;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            font-size: 10px;
+            transition: all 0.2s;
+            flex: 1;
+            min-width: 70px;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            transform: scale(1.03);
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #ff0044, #ff0066);
+            color: #000;
+            box-shadow: 0 0 10px rgba(255, 0, 100, 0.5);
+        }
+
+        .btn-primary.active {
+            background: linear-gradient(45deg, #00ff44, #00ff66);
+            box-shadow: 0 0 10px rgba(0, 255, 100, 0.5);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(45deg, #666, #888);
+            color: #fff;
+            box-shadow: 0 0 8px rgba(100, 100, 100, 0.5);
+        }
+
+        .btn-mode {
+            background: rgba(0, 50, 100, 0.6);
+            color: #fff;
+            border: 1px solid #00ffff;
+            padding: 4px 8px;
+            font-size: 9px;
+        }
+
+        .btn-mode.active {
+            background: linear-gradient(45deg, #0066ff, #00ffff);
+            box-shadow: 0 0 8px #00ffff;
+        }
+
+        .section-title {
+            color: #00ffff;
+            font-size: 10px;
+            font-weight: bold;
+            border-bottom: 1px solid #00ffff;
+            padding-bottom: 3px;
+            margin-top: 8px;
+            letter-spacing: 1px;
+        }
+
+        .slider-group {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .slider-label {
+            color: #00ffff;
+            font-size: 9px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: #00ffff;
+            cursor: pointer;
+            height: 4px;
+        }
+
+        .stats-box {
+            margin-top: auto;
+            padding: 8px;
+            background: rgba(0, 40, 80, 0.7);
+            border-radius: 3px;
+            border: 1px solid #00ffff;
+            box-shadow: 0 0 15px rgba(0, 255, 255, 0.2);
+            font-size: 9px;
+        }
+
+        .stat-item {
+            line-height: 1.4;
+            color: #00ffff;
+        }
+
+        .stat-item.energy {
+            color: #ffff00;
+        }
+
+        .stat-item.flux {
+            color: #00ff88;
+        }
+
+        .mode-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 3px;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 50, 100, 0.3);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #00ffff;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <canvas id="canvas"></canvas>
+        <div class="control-panel">
+            <h2>SPM SIM</h2>
+
+            <div class="button-group">
+                <button id="btnRun" class="btn-primary active">▶ RUN</button>
+                <button id="btnReset" class="btn-secondary">⟳ RESET</button>
+            </div>
+
+            <div>
+                <div class="section-title">ODE PARAMETERS</div>
+                <div class="slider-group">
+                    <div class="slider-label"><span>α (alpha)</span><span id="alphaVal">0.15</span></div>
+                    <input type="range" id="alpha" min="0.05" max="0.3" step="0.01" value="0.15">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-label"><span>γ (gamma)</span><span id="gammaVal">0.10</span></div>
+                    <input type="range" id="gamma" min="0.01" max="0.3" step="0.01" value="0.10">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-label"><span>λ (lambda)</span><span id="lambdaVal">0.05</span></div>
+                    <input type="range" id="lambda" min="0.01" max="0.2" step="0.01" value="0.05">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-label"><span>Field Coupling</span><span id="couplingVal">0.12</span></div>
+                    <input type="range" id="coupling" min="0.01" max="0.5" step="0.01" value="0.12">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-label"><span>Interact Radius</span><span id="radiusVal">8.0</span></div>
+                    <input type="range" id="radius" min="2" max="20" step="0.5" value="8.0">
+                </div>
+            </div>
+
+            <div>
+                <div class="section-title">MEMORY DYNAMICS</div>
+                <div class="slider-group">
+                    <div class="slider-label"><span>k₁ (accumulate)</span><span id="k1Val">0.5</span></div>
+                    <input type="range" id="k1" min="0.1" max="2.0" step="0.1" value="0.5">
+                </div>
+                <div class="slider-group">
+                    <div class="slider-label"><span>k₂ (decay)</span><span id="k2Val">0.02</span></div>
+                    <input type="range" id="k2" min="0.01" max="0.1" step="0.01" value="0.02">
+                </div>
+            </div>
+
+            <div>
+                <div class="section-title">VISUALIZATION</div>
+                <div class="mode-grid">
+                    <button class="btn-mode active" data-mode="PE">P·E</button>
+                    <button class="btn-mode" data-mode="energy">ENERGY</button>
+                    <button class="btn-mode" data-mode="memory">MEMORY</button>
+                    <button class="btn-mode" data-mode="sigma">SIGMA</button>
+                </div>
+            </div>
+
+            <div class="stats-box">
+                <div class="section-title" style="margin-top: 4px;">DIAGNOSTICS</div>
+                <div class="stat-item">⏱ SIM TIME: <span id="timeVal">0.0</span>s</div>
+                <div class="stat-item">📦 PACKETS: <span id="countVal">1200</span></div>
+                <div class="stat-item energy">⚡ E_tot: <span id="energyVal">0.00</span></div>
+                <div class="stat-item flux">📊 ⟨PE⟩: <span id="peVal">0.00</span></div>
+                <div class="stat-item flux">🔴 Σ_flash: <span id="flashVal">0</span></div>
+                <div class="stat-item flux">🌡 T_eff: <span id="tempVal">0.0</span></div>
+                <div class="stat-item" style="margin-top: 4px; font-size: 8px; opacity: 0.7;">
+                    Drag to rotate | Scroll to zoom
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // SPM Packet with full ODE system
+        class SPMPacket {
+            constructor() {
+                this.reset();
+            }
+
+            reset() {
+                // Random position in ellipsoid
+                let x, y, z;
+                do {
+                    x = (Math.random() - 0.5) * 80;
+                    y = (Math.random() - 0.5) * 56;
+                    z = (Math.random() - 0.5) * 40;
+                } while (
+                    (x * x) / 1600 + (y * y) / 784 + (z * z) / 400 > 1
+                );
+
+                this.x = x;
+                this.y = y;
+                this.z = z;
+                this.vx = (Math.random() - 0.5) * 0.5;
+                this.vy = (Math.random() - 0.5) * 0.5;
+                this.vz = (Math.random() - 0.5) * 0.5;
+
+                // SPM state variables
+                this.P = (Math.random() - 0.5) * 0.1;
+                this.E = (Math.random() - 0.5) * 0.1;
+                this.M = 0.0;
+                this.flash = 0;
+                this.hue = Math.random() * 360;
+            }
+
+            // Discrete sigma function from paper
+            computeSigma() {
+                const S = this.P * this.E;
+                if (S > 0.3) return 1.0;
+                if (S < -0.3) return -1.0;
+                return 0.0;
+            }
+
+            // RK4 integration step for P and E
+            update(dt, alpha, gamma, lambda, k1, k2, fieldP, fieldE) {
+                // Current state
+                const sigma = this.computeSigma();
+
+                // dP/dt = αE - γP³ - λP + fieldP + c_M * M * σ
+                const dP = alpha * this.E - gamma * this.P * this.P * this.P - lambda * this.P + fieldP * 0.1 + 0.3 * this.M * sigma;
+                
+                // dE/dt = -αP - γE³ - λE + fieldE + d_M * M * σ
+                const dE = -alpha * this.P - gamma * this.E * this.E * this.E - lambda * this.E + fieldE * 0.1 + 0.2 * this.M * sigma;
+
+                // Update P and E
+                this.P += dP * dt;
+                this.E += dE * dt;
+
+                // dM/dt = k₁ * max(0, PE) - k₂ * M
+                const PE = this.P * this.E;
+                const dM = k1 * Math.max(0, PE) - k2 * this.M;
+                this.M += dM * dt;
+
+                // Clamp values
+                this.P = Math.max(-1, Math.min(1, this.P));
+                this.E = Math.max(-1, Math.min(1, this.E));
+                this.M = Math.max(0, this.M);
+
+                // Motion update
+                this.x += this.vx * dt * 10;
+                this.y += this.vy * dt * 10;
+                this.z += this.vz * dt * 10;
+
+                // Small damping
+                this.vx *= 0.99;
+                this.vy *= 0.99;
+                this.vz *= 0.99;
+
+                // Ellipsoid boundary
+                const e = (this.x * this.x) / 1600 + (this.y * this.y) / 784 + (this.z * this.z) / 400;
+                if (e > 0.95) {
+                    const nx = this.x / 40;
+                    const ny = this.y / 28;
+                    const nz = this.z / 20;
+                    const n = Math.sqrt(nx * nx + ny * ny + nz * nz);
+                    const dot = this.vx * (nx / n) + this.vy * (ny / n) + this.vz * (nz / n);
+                    this.vx -= 2 * dot * (nx / n);
+                    this.vy -= 2 * dot * (ny / n);
+                    this.vz -= 2 * dot * (nz / n);
+                    this.x *= 0.95 / Math.sqrt(e);
+                    this.y *= 0.95 / Math.sqrt(e);
+                    this.z *= 0.95 / Math.sqrt(e);
+                }
+
+                this.hue = (this.hue + 0.2) % 360;
+                this.flash = Math.max(0, this.flash - 0.05);
+            }
+        }
+
+        let packets = Array.from({ length: 1200 }, () => new SPMPacket());
+        let isRunning = true;
+        let renderMode = 'PE';
+        let time = 0;
+
+        // Parameters
+        let alpha = 0.15, gamma = 0.10, lambda = 0.05;
+        let coupling = 0.12;
+        let k1 = 0.5, k2 = 0.02;
+        let interactionRadius = 8.0;
+
+        // Camera
+        let cameraDistance = 100;
+        let cameraAngleX = 0.4;
+        let cameraAngleY = 0.6;
+        let mouseDown = false;
+        let lastMouseX = 0, lastMouseY = 0;
+
+        canvas.addEventListener('mousedown', (e) => {
+            mouseDown = true;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (mouseDown) {
+                cameraAngleY += (e.clientX - lastMouseX) * 0.01;
+                cameraAngleX += (e.clientY - lastMouseY) * 0.01;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+            }
+        });
+
+        canvas.addEventListener('mouseup', () => mouseDown = false);
+        canvas.addEventListener('mouseleave', () => mouseDown = false);
+
+        canvas.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            cameraDistance += e.deltaY * 0.1;
+            cameraDistance = Math.max(30, Math.min(300, cameraDistance));
+        }, { passive: false });
+
+        document.getElementById('btnRun').addEventListener('click', (e) => {
+            isRunning = !isRunning;
+            e.target.textContent = isRunning ? '⏸ PAUSE' : '▶ RUN';
+            e.target.classList.toggle('active');
+        });
+
+        document.getElementById('btnReset').addEventListener('click', () => {
+            time = 0;
+            packets = Array.from({ length: 1200 }, () => new SPMPacket());
+        });
+
+        ['alpha', 'gamma', 'lambda', 'coupling', 'radius', 'k1', 'k2'].forEach(param => {
+            document.getElementById(param).addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                if (param === 'alpha') alpha = val;
+                else if (param === 'gamma') gamma = val;
+                else if (param === 'lambda') lambda = val;
+                else if (param === 'coupling') coupling = val;
+                else if (param === 'radius') interactionRadius = val;
+                else if (param === 'k1') k1 = val;
+                else if (param === 'k2') k2 = val;
+                document.getElementById(param + 'Val').textContent = val.toFixed(2);
+            });
+        });
+
+        document.querySelectorAll('[data-mode]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('[data-mode]').forEach(b => b.classList.remove('active'));
+                e.target.classList.add('active');
+                renderMode = e.target.dataset.mode;
+            });
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (isRunning) {
+                time += 0.016;
+                const dt = 0.004;
+
+                // Field coupling - spatial averaging
+                packets.forEach(p => {
+                    let fieldP = 0, fieldE = 0, nearby = 0;
+                    for (let j = 0; j < packets.length; j++) {
+                        if (packets[j] === p) continue;
+                        const dx = packets[j].x - p.x;
+                        const dy = packets[j].y - p.y;
+                        const dz = packets[j].z - p.z;
+                        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                        
+                        if (dist < interactionRadius) {
+                            const influence = 1.0 / (1.0 + dist * dist);
+                            fieldP += packets[j].P * influence;
+                            fieldE += packets[j].E * influence;
+                            nearby++;
+
+                            // Flash on interaction
+                            if (dist < 2) {
+                                p.flash = 1.0;
+                                packets[j].flash = 1.0;
+                            }
+                        }
+                    }
+                    fieldP *= coupling / Math.max(1, nearby);
+                    fieldE *= coupling / Math.max(1, nearby);
+                    
+                    p.update(dt, alpha, gamma, lambda, k1, k2, fieldP, fieldE);
+                });
+            }
+
+            // Transform for camera
+            const rotated = [];
+            for (let i = 0; i < packets.length; i++) {
+                const p = packets[i];
+                let x = p.x, y = p.y, z = p.z;
+
+                const cy = Math.cos(cameraAngleY);
+                const sy = Math.sin(cameraAngleY);
+                const x1 = x * cy - z * sy;
+                const z1 = x * sy + z * cy;
+
+                const cx = Math.cos(cameraAngleX);
+                const sx = Math.sin(cameraAngleX);
+                const y1 = y * cx - z1 * sx;
+                const z2 = y * sx + z1 * cx + cameraDistance;
+
+                rotated.push({ x: x1, y: y1, z: z2, p: p });
+            }
+
+            rotated.sort((a, b) => b.z - a.z);
+
+            // Draw boundary
+            ctx.strokeStyle = 'rgba(0, 255, 255, 0.15)';
+            ctx.lineWidth = 1;
+            const scale = 200 / cameraDistance;
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, 30 * scale, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Draw packets
+            let totalE = 0, totalPE = 0, flashCount = 0;
+            for (let i = 0; i < rotated.length; i++) {
+                const r = rotated[i];
+                if (r.z > 5) {
+                    const scale = 250 / r.z;
+                    const sx = canvas.width / 2 + r.x * scale;
+                    const sy = canvas.height / 2 - r.y * scale;
+
+                    if (sx > -20 && sx < canvas.width + 20 && sy > -20 && sy < canvas.height + 20) {
+                        const e_pkt = Math.sqrt(r.p.P * r.p.P + r.p.E * r.p.E);
+                        totalE += e_pkt;
+                        totalPE += Math.abs(r.p.P * r.p.E);
+                        if (r.p.flash > 0) flashCount++;
+
+                        const size = Math.max(0.6, 3 + r.p.M * 2);
+
+                        if (renderMode === 'PE') {
+                            const pe = r.p.P * r.p.E;
+                            ctx.fillStyle = pe > 0 ? `hsl(120, 100%, ${40 + Math.min(50, pe * 100)}%)` : `hsl(0, 100%, ${40 + Math.min(50, -pe * 100)}%)`;
+                        } else if (renderMode === 'energy') {
+                            ctx.fillStyle = `hsl(200, 100%, ${30 + Math.min(60, e_pkt * 200)}%)`;
+                        } else if (renderMode === 'memory') {
+                            ctx.fillStyle = `hsl(60, 100%, ${30 + Math.min(60, r.p.M * 100)}%)`;
+                        } else if (renderMode === 'sigma') {
+                            const sigma = r.p.computeSigma();
+                            ctx.fillStyle = sigma > 0.5 ? '#ff0088' : sigma < -0.5 ? '#0088ff' : '#888888';
+                        }
+
+                        // Brighter core on flash
+                        if (r.p.flash > 0) {
+                            ctx.fillStyle = `hsl(0, 100%, ${60 + r.p.flash * 30}%)`;
+                        }
+
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, size, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // Update diagnostics
+            document.getElementById('timeVal').textContent = time.toFixed(2);
+            document.getElementById('energyVal').textContent = (totalE / packets.length).toFixed(3);
+            document.getElementById('peVal').textContent = (totalPE / packets.length).toFixed(4);
+            document.getElementById('flashVal').textContent = flashCount;
+            document.getElementById('tempVal').textContent = (totalE / packets.length * 10).toFixed(2);
+        }
+
+        animate();
+    </script>
+</body>
+</html>

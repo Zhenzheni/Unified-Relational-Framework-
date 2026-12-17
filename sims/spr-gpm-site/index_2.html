@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPR/GPM — Structural Persistence at the Golden Ratio</title>
+<meta name="description" content="The Gravitational Pressure Model and Structured Persistence Regime: galactic dynamics from a self-organised critical scalar field.">
+<meta name="author" content="Christopher Peterson">
+<style>
+  :root {
+    --bg: #050814;
+    --text: #e8ecf7;
+    --text-muted: #9aa3bd;
+    --text-dim: #5a6278;
+    --accent: #5dcaa5;
+    --accent-2: #378add;
+    --accent-phi: #f0c878;
+    --border: rgba(255,255,255,0.08);
+    --mono: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
+    --serif: 'Cambria', Georgia, 'Times New Roman', serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #000;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  .bg-field {
+    position: fixed; inset: 0; z-index: 0;
+    background:
+      radial-gradient(ellipse at 20% 30%, rgba(55,138,221,0.15) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 20%, rgba(240,200,120,0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at 60% 80%, rgba(93,202,165,0.12) 0%, transparent 50%),
+      radial-gradient(ellipse at 10% 90%, rgba(216,90,48,0.08) 0%, transparent 50%),
+      radial-gradient(ellipse at top, #0a1230 0%, #050814 50%, #02030a 100%);
+    animation: drift 40s ease-in-out infinite alternate;
+  }
+  @keyframes drift {
+    0%   { filter: hue-rotate(0deg) brightness(1); }
+    50%  { filter: hue-rotate(15deg) brightness(1.05); }
+    100% { filter: hue-rotate(-15deg) brightness(0.95); }
+  }
+  .stars-layer {
+    position: fixed; inset: 0; z-index: 0;
+    pointer-events: none;
+    opacity: 0.4;
+  }
+  .scanlines {
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg, transparent 0, transparent 3px, rgba(0,0,0,0.08) 3px, rgba(0,0,0,0.08) 4px
+    );
+    mix-blend-mode: overlay;
+    z-index: 2;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 3;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 60px 32px;
+    text-align: center;
+  }
+
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    font-family: var(--mono);
+    margin: 0 0 28px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(0.85); }
+  }
+
+  h1.title {
+    font-size: clamp(38px, 7vw, 78px);
+    font-weight: 200;
+    line-height: 1.02;
+    margin: 0 0 28px;
+    letter-spacing: -0.02em;
+    max-width: 900px;
+  }
+  h1.title .phi {
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--accent-phi);
+    font-weight: 300;
+    text-shadow: 0 0 40px rgba(240,200,120,0.3);
+  }
+  h1.title .hl {
+    color: var(--accent);
+    font-weight: 300;
+  }
+
+  .subtitle {
+    font-size: clamp(16px, 1.8vw, 20px);
+    color: var(--text-muted);
+    max-width: 640px;
+    line-height: 1.55;
+    margin: 0 0 44px;
+    font-weight: 300;
+  }
+  .subtitle em {
+    font-family: var(--serif);
+    font-style: italic;
+    color: var(--accent-phi);
+  }
+
+  .byline {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    margin-bottom: 48px;
+    letter-spacing: 1px;
+  }
+
+  .launch {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 36px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 14px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    text-decoration: none;
+    background: var(--accent-phi);
+    color: #3a2b08;
+    border: 1px solid var(--accent-phi);
+    box-shadow: 0 0 32px rgba(240,200,120,0.35);
+    transition: all 0.2s;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .launch:hover {
+    background: #fcd98c;
+    box-shadow: 0 0 48px rgba(240,200,120,0.6);
+    transform: translateY(-1px);
+  }
+  .launch .arr {
+    display: inline-block;
+    transition: transform 0.2s;
+  }
+  .launch:hover .arr { transform: translateX(4px); }
+
+  .credit {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 3;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-field"></div>
+<canvas class="stars-layer" id="stars"></canvas>
+<div class="scanlines"></div>
+
+<div class="wrap">
+  <p class="eyebrow">SPR / GPM research programme</p>
+
+  <h1 class="title">
+    Galactic dynamics<br>
+    from a <span class="phi">golden-ratio</span><br>
+    <span class="hl">critical field</span>.
+  </h1>
+
+  <p class="subtitle">
+    A conservative scalar-field theory of structured gravitational coherence. Rotation curves without dark matter, light propagation without spacetime curvature, and a unifying fixed point tying it all to the golden ratio <em>φ</em>.
+  </p>
+
+  <p class="byline">Christopher Peterson &nbsp;·&nbsp; Independent researcher</p>
+
+  <a href="SPR_GPM_Field_Simulator_3D.html" class="launch">
+    Launch simulation <span class="arr">→</span>
+  </a>
+</div>
+
+<div class="credit">© 2026 · CC-BY 4.0</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('stars');
+  function draw() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const ctx = canvas.getContext('2d');
+    for (let i = 0; i < 180; i++) {
+      const x = Math.random() * canvas.width;
+      const y = Math.random() * canvas.height;
+      const r = Math.random() * 1.3;
+      ctx.globalAlpha = 0.2 + Math.random() * 0.6;
+      const palette = ['#ffffff', '#e8ecf7', '#f0c878', '#5dcaa5', '#378add'];
+      ctx.fillStyle = palette[Math.floor(Math.random() * palette.length)];
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  draw();
+  window.addEventListener('resize', draw);
+})();
+</script>
+
+</body>
+</html>

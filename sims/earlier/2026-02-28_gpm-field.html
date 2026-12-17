@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gravitational Pressure Model — Coherence Field</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 100vw; height: 100vh; overflow: hidden;
+    background: #000408;
+    font-family: 'Courier New', monospace;
+    cursor: crosshair;
+  }
+  canvas { position: absolute; inset: 0; }
+
+  #hud {
+    position: absolute;
+    top: 20px; left: 20px;
+    color: rgba(100,200,255,0.7);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    line-height: 1.9;
+    pointer-events: none;
+    text-shadow: 0 0 8px rgba(100,200,255,0.5);
+  }
+  #hud .val { color: rgba(180,255,200,0.9); }
+
+  #legend {
+    position: absolute;
+    bottom: 20px; right: 20px;
+    color: rgba(100,200,255,0.5);
+    font-size: 10px;
+    letter-spacing: 0.07em;
+    line-height: 1.8;
+    pointer-events: none;
+    text-align: right;
+  }
+
+  #mode-btn {
+    position: absolute;
+    bottom: 20px; left: 20px;
+    background: rgba(100,200,255,0.08);
+    border: 1px solid rgba(100,200,255,0.25);
+    color: rgba(100,200,255,0.7);
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  #mode-btn:hover { background: rgba(100,200,255,0.18); }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  GPM — GRAVITATIONAL PRESSURE MODEL<br>
+  ─────────────────────────────────<br>
+  COHERENCE DENSITY ρ_G : <span id="hud-rho" class="val">0.000</span><br>
+  FIELD PRESSURE  P_G  : <span id="hud-pg" class="val">0.000</span><br>
+  PHASE STRAIN    z    : <span id="hud-z" class="val">0.000</span><br>
+  SHELL RADIUS    r_n  : <span id="hud-rn" class="val">0 px</span><br>
+  BOUNDARY VIOL.  Ξ    : <span id="hud-xi" class="val">STABLE</span><br>
+  CCI INDEX            : <span id="hud-cci" class="val">0.000</span>
+</div>
+
+<div id="legend">
+  CYAN   · coherent zone (high C)<br>
+  WHITE  · shell boundary (r_n)<br>
+  ORANGE · phase strain / redshift<br>
+  RED    · boundary violation (511 keV)<br>
+  PURPLE · collapsed / incoherent<br>
+  ─────────────────────────────<br>
+  CLICK  · mass node (source)<br>
+  DRAG   · field perturbation<br>
+  [M]    · toggle mode
+</div>
+
+<button id="mode-btn" onclick="cycleMode()">MODE: EMERGENCE</button>
+
+<script>
+// ─── GPM CONSTANTS ───────────────────────────────────────────────────────────
+const G_CONST   = 6.674e-11;
+const KEV_511   = 0.511;         // boundary violation energy unit
+const KAPPA     = 0.72;          // oscillatory coupling constant
+const V_COH     = 1.0;           // coherence propagation speed (normalized)
+const PHI_TOL   = 0.18;          // phase tolerance threshold
+const CCI_THRESH= 0.45;          // consciousness emergence threshold
+const SHELL_HARM= 5;             // number of coherence shells to show
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let W, H, t = 0;
+let mouse = { x: -9999, y: -9999, down: false };
+let massNodes = [];   // persistent gravitational sources
+let particles = [];
+const NUM_PARTICLES = 380;
+
+let MODE = 0; // 0=Emergence, 1=Collapse, 2=Redshift
+const MODES = ['EMERGENCE', 'COLLAPSE', 'REDSHIFT'];
+
+const bg  = document.getElementById('bg');
+const c   = document.getElementById('c');
+const bctx = bg.getContext('2d');
+const ctx  = c.getContext('2d');
+
+// ─── RESIZE ──────────────────────────────────────────────────────────────────
+function resize() {
+  W = bg.width = c.width = window.innerWidth;
+  H = bg.height = c.height = window.innerHeight;
+  massNodes = [{ x: W/2, y: H/2, mass: 1.0, age: 0 }];
+  initParticles();
+}
+
+// ─── GPM MATH ────────────────────────────────────────────────────────────────
+
+// Coherence density at point (x,y) — sum of 1/r contributions from mass nodes
+function rhoG(x, y) {
+  let rho = 0;
+  for (const n of massNodes) {
+    const dx = x - n.x, dy = y - n.y;
+    const r = Math.sqrt(dx*dx + dy*dy) + 1;
+    rho += n.mass / r;
+  }
+  return rho * KAPPA;
+}
+
+// Field pressure P_G = P0 * cos(2πr/λ + φ) — oscillatory radial field
+function fieldPressure(x, y, t) {
+  let P = 0;
+  for (const n of massNodes) {
+    const dx = x - n.x, dy = y - n.y;
+    const r  = Math.sqrt(dx*dx + dy*dy) + 0.001;
+    const lambda = shellSpacing(n, r);
+    P += n.mass * Math.cos((2 * Math.PI * r / lambda) + t * 0.0008);
+  }
+  return P;
+}
+
+// Shell spacing Δr = v/f, f = (1/2π)√(GM/R³)
+function shellSpacing(node, r) {
+  const f = (1/(2*Math.PI)) * Math.sqrt(node.mass * 1e4 / Math.pow(Math.max(r, 1), 3));
+  return Math.max(V_COH / (f + 0.0001), 20);
+}
+
+// Oscillatory redshift z = Δφ/φ0 — phase strain
+function phaseStrain(x, y, t) {
+  let z = 0;
+  for (const n of massNodes) {
+    const dx = x - n.x, dy = y - n.y;
+    const r  = Math.sqrt(dx*dx + dy*dy) + 1;
+    const rho_i = n.mass / r;
+    const kappa_eff = KAPPA;
+    z += rho_i * (r * 0.001) / kappa_eff;
+  }
+  return Math.min(z * 0.3, 1.0);
+}
+
+// Coherence survival function C(t) — sigmoid
+function coherence(PG, Pthresh) {
+  return 1 / (1 + Math.exp(-8 * (PG - Pthresh)));
+}
+
+// CCI = ρG · A · Δt_lock · f_rec
+function CCI(rho, A, dt, frec) {
+  return Math.min(rho * A * dt * frec, 1.0);
+}
+
+// Boundary violation check: |∇P| > 1/Ξ_fail
+function boundaryViolation(x, y, t) {
+  const eps = 2;
+  const dPdx = (fieldPressure(x+eps,y,t) - fieldPressure(x-eps,y,t)) / (2*eps);
+  const dPdy = (fieldPressure(x,y+eps,t) - fieldPressure(x,y-eps,t)) / (2*eps);
+  const gradP = Math.sqrt(dPdx*dPdx + dPdy*dPdy);
+  return gradP > (1 / PHI_TOL);
+}
+
+// ─── PARTICLE ────────────────────────────────────────────────────────────────
+class Particle {
+  constructor(init) {
+    this.reset(init);
+  }
+
+  reset(init = false) {
+    // spawn in a field-aware distribution
+    const node = massNodes[Math.floor(Math.random() * massNodes.length)];
+    const angle = Math.random() * Math.PI * 2;
+    const radiusBias = init
+      ? Math.random() * Math.max(W, H) * 0.6
+      : 30 + Math.pow(Math.random(), 0.5) * 300;
+
+    this.x  = (node?.x || W/2) + Math.cos(angle) * radiusBias;
+    this.y  = (node?.y || H/2) + Math.sin(angle) * radiusBias;
+    this.x  = Math.max(0, Math.min(W, this.x));
+    this.y  = Math.max(0, Math.min(H, this.y));
+
+    this.vx = (Math.random()-0.5) * 0.4;
+    this.vy = (Math.random()-0.5) * 0.4;
+
+    this.r      = 3 + Math.random() * 22;   // "puff" radius
+    this.life   = 2000 + Math.random() * 5000;
+    this.age    = init ? Math.random() * this.life : 0;
+    this.phase0 = Math.random() * Math.PI * 2;
+
+    // GPM identity
+    this.coherence  = 0;
+    this.strain     = 0;
+    this.violation  = false;
+    this.cci        = 0;
+    this.shellRing  = false;
+  }
+
+  update(t) {
+    this.age++;
+    const rho  = rhoG(this.x, this.y);
+    const PG   = fieldPressure(this.x, this.y, t);
+    const z    = phaseStrain(this.x, this.y, t);
+    const C    = coherence(PG, 0.1);
+    this.coherence = C;
+    this.strain    = z;
+    this.violation = boundaryViolation(this.x, this.y, t);
+    this.cci       = CCI(rho, 1.0, 0.04, 40);
+
+    // GPM field force: F = -∇P_G (pressure gradient drives motion)
+    const eps = 3;
+    const dPdx = (fieldPressure(this.x+eps, this.y, t) - fieldPressure(this.x-eps, this.y, t)) / (2*eps);
+    const dPdy = (fieldPressure(this.x, this.y+eps, t) - fieldPressure(this.x, this.y-eps, t)) / (2*eps);
+
+    // coherence corridor alignment — pull toward coherence nodes
+    let cohForceX = 0, cohForceY = 0;
+    for (const n of massNodes) {
+      const dx = n.x - this.x, dy = n.y - this.y;
+      const r2 = dx*dx + dy*dy + 1;
+      const r  = Math.sqrt(r2);
+      const fg = (n.mass * rho * KAPPA) / r2;
+      cohForceX += fg * dx / r;
+      cohForceY += fg * dy / r;
+    }
+
+    // orbital tangential coherence (shell persistence)
+    for (const n of massNodes) {
+      const dx = this.x - n.x, dy = this.y - n.y;
+      const r  = Math.sqrt(dx*dx + dy*dy) + 1;
+      const vOrb = Math.sqrt(KAPPA * rho * n.mass * 1e2 / r);
+      // tangential unit vector
+      const tx = -dy/r, ty = dx/r;
+      const tangentialScale = 0.008;
+      this.vx += tx * vOrb * tangentialScale;
+      this.vy += ty * vOrb * tangentialScale;
+    }
+
+    // field pressure gradient force (GPM: F = -∇P)
+    this.vx -= dPdx * 0.004 * C;
+    this.vy -= dPdy * 0.004 * C;
+
+    // coherence corridor attraction
+    this.vx += cohForceX * 0.0003;
+    this.vy += cohForceY * 0.0003;
+
+    // mouse interaction — field perturbation
+    if (mouse.down) {
+      const mdx = mouse.x - this.x, mdy = mouse.y - this.y;
+      const mr2 = mdx*mdx + mdy*mdy + 1;
+      if (mr2 < 90000) {
+        const mf = 80 / mr2;
+        this.vx += mdx * mf;
+        this.vy += mdy * mf;
+      }
+    }
+
+    // MODE-specific behavior
+    if (MODE === 1) { // collapse — increase infall
+      this.vx += cohForceX * 0.002;
+      this.vy += cohForceY * 0.002;
+    } else if (MODE === 2) { // redshift — drift outward with phase lag
+      for (const n of massNodes) {
+        const dx = this.x - n.x, dy = this.y - n.y;
+        const r  = Math.sqrt(dx*dx+dy*dy)+1;
+        this.vx += (dx/r) * z * 0.015;
+        this.vy += (dy/r) * z * 0.015;
+      }
+    }
+
+    // boundary violation — scatter / eject (511 keV analogue)
+    if (this.violation && Math.random() < 0.05) {
+      const angle = Math.random() * Math.PI * 2;
+      this.vx += Math.cos(angle) * 1.5;
+      this.vy += Math.sin(angle) * 1.5;
+    }
+
+    // damping (coherence drag)
+    const drag = this.violation ? 0.97 : (C > 0.5 ? 0.985 : 0.975);
+    this.vx *= drag;
+    this.vy *= drag;
+
+    this.x += this.vx;
+    this.y += this.vy;
+
+    // check if particle is on a shell boundary
+    for (const n of massNodes) {
+      const dx = this.x - n.x, dy = this.y - n.y;
+      const r  = Math.sqrt(dx*dx+dy*dy);
+      const dr = shellSpacing(n, r);
+      const shellN = Math.round(r / (dr/2));
+      const shellR = shellN * dr/2;
+      this.shellRing = Math.abs(r - shellR) < 4;
+    }
+
+    // wrap / reset
+    if (this.x < -50 || this.x > W+50 || this.y < -50 || this.y > H+50 || this.age > this.life) {
+      this.reset();
+    }
+  }
+
+  draw(ctx, t) {
+    const lifeRatio = this.age / this.life;
+    let envelope = 1;
+    if (lifeRatio < 0.1) envelope = lifeRatio / 0.1;
+    else if (lifeRatio > 0.8) envelope = 1 - (lifeRatio-0.8)/0.2;
+
+    const C   = this.coherence;
+    const z   = this.strain;
+    const viol= this.violation;
+    const cci = this.cci;
+
+    // color logic — maps GPM states to visible spectrum
+    let r, g, b, alpha;
+
+    if (viol) {
+      // boundary violation — red/orange pulse (511 keV event)
+      const pulse = 0.5 + 0.5 * Math.sin(t * 0.05 + this.phase0);
+      r = 255; g = Math.floor(80 + pulse*80); b = 30;
+      alpha = 0.06 + pulse * 0.12;
+    } else if (z > 0.4) {
+      // high phase strain — orange/amber (redshift zone)
+      r = 255; g = Math.floor(120 + (1-z)*80); b = 0;
+      alpha = 0.04 + z * 0.12;
+    } else if (this.shellRing) {
+      // shell boundary — bright white ring
+      r = 220; g = 240; b = 255;
+      alpha = 0.15 + 0.1 * Math.sin(t*0.01 + this.phase0);
+    } else if (cci > CCI_THRESH) {
+      // high coherence / CCI above threshold — cyan/teal (emergence zone)
+      const cc = (cci - CCI_THRESH) / (1 - CCI_THRESH);
+      r = Math.floor(40 + cc*40);
+      g = Math.floor(180 + cc*60);
+      b = 255;
+      alpha = 0.05 + C * 0.18;
+    } else if (C < 0.3) {
+      // low coherence — purple (incoherent, collapsed)
+      r = 100 + Math.floor(z * 60); g = 30; b = 180;
+      alpha = 0.04 + (0.3-C)*0.1;
+    } else {
+      // mid coherence — soft blue-white
+      r = 160; g = 200; b = 255;
+      alpha = 0.04 + C * 0.1;
+    }
+
+    alpha *= envelope;
+    const puffR = this.r * (0.8 + 0.4 * C);
+
+    const grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, puffR);
+    grad.addColorStop(0,   `rgba(${r},${g},${b},${alpha})`);
+    grad.addColorStop(0.45,`rgba(${r},${g},${b},${alpha*0.5})`);
+    grad.addColorStop(1,   `rgba(${r},${g},${b},0)`);
+
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, puffR, 0, Math.PI*2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+}
+
+// ─── BACKGROUND — coherence shell rings ──────────────────────────────────────
+function drawBackground(t) {
+  bctx.clearRect(0, 0, W, H);
+
+  // deep space gradient
+  const bg2 = bctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W,H)*0.7);
+  bg2.addColorStop(0, 'rgba(0,8,20,1)');
+  bg2.addColorStop(1, 'rgba(0,2,8,1)');
+  bctx.fillStyle = bg2;
+  bctx.fillRect(0,0,W,H);
+
+  // coherence shells: r_n = n · λ/2
+  for (const node of massNodes) {
+    for (let n = 1; n <= 12; n++) {
+      const rRef  = 60 * n;  // reference radius for spacing calc
+      const dr    = shellSpacing(node, rRef);
+      const rn    = n * dr * 0.5;
+      const pulse = Math.sin(t * 0.0005 * n - n * 0.4) * 0.5 + 0.5;
+      const alpha = (0.015 + pulse * 0.02) * (1 / (n * 0.4 + 1));
+
+      bctx.beginPath();
+      bctx.arc(node.x, node.y, rn, 0, Math.PI*2);
+      bctx.strokeStyle = `rgba(80,180,255,${alpha})`;
+      bctx.lineWidth = 0.5 + pulse * 0.5;
+      bctx.stroke();
+    }
+
+    // central coherence zone glow
+    const glow = bctx.createRadialGradient(node.x, node.y, 0, node.x, node.y, 80 * node.mass);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 0.001);
+    glow.addColorStop(0,   `rgba(60,160,255,${0.04 + pulse*0.04})`);
+    glow.addColorStop(0.5, `rgba(40,100,200,0.02)`);
+    glow.addColorStop(1,   'rgba(0,0,0,0)');
+    bctx.fillStyle = glow;
+    bctx.beginPath();
+    bctx.arc(node.x, node.y, 80 * node.mass, 0, Math.PI*2);
+    bctx.fill();
+  }
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+function initParticles() {
+  particles = Array.from({ length: NUM_PARTICLES }, () => new Particle(true));
+}
+
+// ─── HUD UPDATE ───────────────────────────────────────────────────────────────
+let hudTimer = 0;
+function updateHUD(t) {
+  hudTimer++;
+  if (hudTimer % 8 !== 0) return;
+  const cx = W/2, cy = H/2;
+  const rho  = rhoG(cx, cy).toFixed(4);
+  const pg   = fieldPressure(cx, cy, t).toFixed(4);
+  const z    = phaseStrain(cx, cy, t).toFixed(4);
+  const node = massNodes[0] || { x:cx, y:cy, mass:1 };
+  const rRef = 100;
+  const dr   = shellSpacing(node, rRef);
+  const rn   = Math.round(dr);
+  const viol = boundaryViolation(cx, cy, t);
+  const cci_v= CCI(rhoG(cx,cy), 1, 0.04, 40).toFixed(4);
+
+  document.getElementById('hud-rho').textContent = rho;
+  document.getElementById('hud-pg').textContent  = pg;
+  document.getElementById('hud-z').textContent   = z;
+  document.getElementById('hud-rn').textContent  = rn + ' px';
+  document.getElementById('hud-xi').textContent  = viol ? '⚡ VIOLATION (511 keV)' : 'STABLE';
+  document.getElementById('hud-xi').style.color  = viol ? '#ff4444' : 'rgba(180,255,200,0.9)';
+  document.getElementById('hud-cci').textContent = cci_v;
+}
+
+// ─── MAIN LOOP ────────────────────────────────────────────────────────────────
+function loop(ts) {
+  t = ts;
+
+  // age mass nodes
+  for (const n of massNodes) n.age++;
+
+  drawBackground(t);
+
+  ctx.clearRect(0, 0, W, H);
+
+  for (const p of particles) {
+    p.update(t);
+    p.draw(ctx, t);
+  }
+
+  updateHUD(t);
+  requestAnimationFrame(loop);
+}
+
+// ─── INTERACTION ──────────────────────────────────────────────────────────────
+c.addEventListener('mousedown', e => {
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.down = true;
+  // add mass node on click
+  if (massNodes.length < 5) {
+    massNodes.push({ x: e.clientX, y: e.clientY, mass: 0.6 + Math.random()*0.6, age: 0 });
+  } else {
+    // replace oldest
+    massNodes.sort((a,b) => b.age - a.age);
+    massNodes[0] = { x: e.clientX, y: e.clientY, mass: 0.6 + Math.random()*0.6, age: 0 };
+  }
+});
+c.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+c.addEventListener('mouseup', () => { mouse.down = false; });
+
+// touch
+c.addEventListener('touchstart', e => {
+  const t0 = e.touches[0];
+  mouse.x = t0.clientX; mouse.y = t0.clientY; mouse.down = true;
+  if (massNodes.length < 5) massNodes.push({ x: t0.clientX, y: t0.clientY, mass: 0.8, age: 0 });
+});
+c.addEventListener('touchmove', e => {
+  const t0 = e.touches[0];
+  mouse.x = t0.clientX; mouse.y = t0.clientY;
+  e.preventDefault();
+}, { passive: false });
+c.addEventListener('touchend', () => { mouse.down = false; });
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'm' || e.key === 'M') cycleMode();
+});
+
+function cycleMode() {
+  MODE = (MODE + 1) % 3;
+  document.getElementById('mode-btn').textContent = 'MODE: ' + MODES[MODE];
+}
+
+window.addEventListener('resize', () => { resize(); });
+
+resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

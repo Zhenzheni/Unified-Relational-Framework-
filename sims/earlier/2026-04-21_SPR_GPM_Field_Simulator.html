@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPR/GPM Structural Persistence Field — Live Simulator</title>
+<meta name="description" content="Interactive simulation of the SPR/GPM coupled scalar-field dynamics, demonstrating the Field Equilibrium Mode at the golden ratio.">
+<meta name="author" content="Christopher Peterson">
+<style>
+  :root {
+    --bg: #050814;
+    --bg-panel: #0c1024;
+    --bg-panel-2: #141934;
+    --text: #e8ecf7;
+    --text-muted: #8a93ad;
+    --text-dim: #5a6278;
+    --accent: #5dcaa5;
+    --accent-2: #378add;
+    --accent-3: #d85a30;
+    --accent-phi: #f0c878;
+    --border: rgba(255,255,255,0.08);
+    --border-bright: rgba(255,255,255,0.18);
+    --mono: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: radial-gradient(ellipse at top, #0a1230 0%, #050814 50%, #02030a 100%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .stars {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0; opacity: 0.35;
+  }
+  .app {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 32px 24px 48px;
+    position: relative;
+    z-index: 1;
+  }
+  header {
+    margin-bottom: 28px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .eyebrow {
+    font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--accent); font-weight: 500;
+    margin: 0 0 10px;
+    font-family: var(--mono);
+  }
+  h1 {
+    font-size: clamp(24px, 4vw, 38px);
+    font-weight: 300;
+    margin: 0 0 10px;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  h1 .hl { color: var(--accent); font-weight: 400; }
+  h1 .phi {
+    font-style: italic;
+    font-family: 'Cambria', 'Georgia', serif;
+    color: var(--accent-phi);
+    font-weight: 400;
+  }
+  .byline { font-size: 13px; color: var(--text-muted); margin: 8px 0 0; }
+  .byline a { color: var(--accent-2); text-decoration: none; }
+  .byline a:hover { text-decoration: underline; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(320px, 1.3fr) 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .canvas-panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .canvas-panel::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.5;
+  }
+  .canvas-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px;
+    flex-wrap: wrap; gap: 10px;
+  }
+  .canvas-title {
+    font-size: 13px; color: var(--text-muted);
+    font-family: var(--mono); letter-spacing: 0.5px;
+    margin: 0;
+  }
+  .status-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px;
+    background: var(--bg-panel-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 11px;
+    font-family: var(--mono);
+    color: var(--text-muted);
+  }
+  .status-chip .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    animation: pulse-dot 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(93,202,165,0.6); }
+    50% { opacity: 0.6; box-shadow: 0 0 0 8px rgba(93,202,165,0); }
+  }
+
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid var(--border);
+  }
+  #field-canvas, #glow-canvas {
+    position: absolute; top: 0; left: 0;
+    width: 100%; height: 100%;
+    image-rendering: pixelated;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: crisp-edges;
+  }
+  #glow-canvas {
+    mix-blend-mode: screen;
+    image-rendering: auto;
+    filter: blur(3px);
+  }
+  .scanlines {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg, transparent 0, transparent 2px, rgba(0,0,0,0.12) 2px, rgba(0,0,0,0.12) 3px
+    );
+    mix-blend-mode: overlay;
+    z-index: 5;
+  }
+  .crosshair {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    z-index: 4;
+  }
+  .crosshair svg { width: 100%; height: 100%; opacity: 0.25; }
+
+  .corner-mark {
+    position: absolute;
+    width: 18px; height: 18px;
+    border: 1px solid var(--accent);
+    opacity: 0.55;
+    z-index: 6;
+  }
+  .corner-mark.tl { top: 8px; left: 8px; border-right: none; border-bottom: none; }
+  .corner-mark.tr { top: 8px; right: 8px; border-left: none; border-bottom: none; }
+  .corner-mark.bl { bottom: 8px; left: 8px; border-right: none; border-top: none; }
+  .corner-mark.br { bottom: 8px; right: 8px; border-left: none; border-top: none; }
+
+  .canvas-overlay {
+    position: absolute; bottom: 12px; left: 12px;
+    font-family: var(--mono); font-size: 10px;
+    color: var(--accent);
+    background: rgba(0,0,0,0.45);
+    padding: 4px 8px; border-radius: 4px;
+    z-index: 6;
+    letter-spacing: 1px;
+  }
+  .canvas-legend {
+    display: flex; gap: 18px; margin-top: 14px;
+    font-size: 11px; color: var(--text-muted);
+    flex-wrap: wrap;
+    font-family: var(--mono);
+  }
+  .leg-sw {
+    display: inline-block;
+    width: 12px; height: 12px;
+    border-radius: 2px;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  .controls-panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .ctrl-block { margin-bottom: 20px; }
+  .ctrl-block:last-child { margin-bottom: 0; }
+
+  .ctrl-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 8px;
+  }
+  .ctrl-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    font-weight: 500;
+    font-family: var(--mono);
+  }
+  .ctrl-val {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .ctrl-val.phi-hit {
+    color: var(--accent-phi);
+    text-shadow: 0 0 12px rgba(240,200,120,0.5);
+  }
+
+  .slider-wrap {
+    position: relative;
+    padding: 6px 0 18px;
+  }
+  .phi-tick {
+    position: absolute; bottom: 0; left: 45.4%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    color: var(--accent-phi);
+    font-family: 'Georgia', serif;
+    font-style: italic;
+    text-shadow: 0 0 6px rgba(240,200,120,0.6);
+  }
+  .phi-tick::before {
+    content: '';
+    position: absolute; bottom: 12px; left: 50%;
+    width: 1px; height: 10px;
+    background: var(--accent-phi);
+    box-shadow: 0 0 4px rgba(240,200,120,0.8);
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: linear-gradient(90deg, var(--bg-panel-2), var(--bg-panel-2));
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px; height: 16px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 0 3px rgba(93,202,165,0.2), 0 0 12px rgba(93,202,165,0.6);
+    transition: transform 0.15s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+  input[type="range"]::-moz-range-thumb {
+    width: 16px; height: 16px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+    border: none;
+    box-shadow: 0 0 0 3px rgba(93,202,165,0.2), 0 0 12px rgba(93,202,165,0.6);
+  }
+
+  .btn-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .btn {
+    background: var(--bg-panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 12px;
+    font-family: var(--mono);
+    letter-spacing: 0.5px;
+    transition: all 0.15s;
+    text-align: left;
+  }
+  .btn:hover {
+    background: rgba(93,202,165,0.08);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn.phi-btn { border-color: rgba(240,200,120,0.3); }
+  .btn.phi-btn:hover { background: rgba(240,200,120,0.08); border-color: var(--accent-phi); color: var(--accent-phi); }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .stat-tile {
+    background: var(--bg-panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  .stat-tile-label {
+    font-size: 9px; letter-spacing: 1.2px; text-transform: uppercase;
+    color: var(--text-dim); font-weight: 500; margin: 0;
+    font-family: var(--mono);
+  }
+  .stat-tile-val {
+    font-size: 18px; font-weight: 500; margin: 3px 0 0;
+    font-variant-numeric: tabular-nums;
+    font-family: var(--mono);
+    color: var(--text);
+  }
+
+  .plot-wrap {
+    margin-top: 18px;
+    background: var(--bg-panel-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .plot-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px;
+  }
+  .plot-title {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-family: var(--mono);
+    margin: 0;
+  }
+  .plot-legend {
+    font-size: 10px;
+    color: var(--text-dim);
+    font-family: var(--mono);
+  }
+  #plot-canvas {
+    width: 100%;
+    height: 90px;
+    display: block;
+  }
+
+  .info-panel {
+    margin-top: 24px;
+    padding: 20px 24px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+  .info-panel h2 {
+    font-size: 13px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 12px;
+    font-family: var(--mono);
+    font-weight: 500;
+  }
+  .info-panel p {
+    font-size: 14px;
+    line-height: 1.65;
+    color: var(--text-muted);
+    margin: 0 0 10px;
+  }
+  .info-panel p:last-child { margin-bottom: 0; }
+  .info-panel em {
+    font-family: 'Georgia', serif;
+    font-style: italic;
+    color: var(--accent-phi);
+  }
+  .info-panel code {
+    background: var(--bg-panel-2);
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 12px;
+    color: var(--accent-2);
+    font-family: var(--mono);
+  }
+  .regime-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 14px;
+  }
+  @media (max-width: 700px) {
+    .regime-grid { grid-template-columns: 1fr; }
+  }
+  .regime-card {
+    padding: 14px;
+    background: var(--bg-panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .regime-card.at-phi { border-color: rgba(240,200,120,0.4); }
+  .regime-card h3 {
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin: 0 0 6px;
+    font-family: var(--mono);
+    font-weight: 500;
+  }
+  .regime-card.low h3 { color: var(--accent-3); }
+  .regime-card.at-phi h3 { color: var(--accent-phi); }
+  .regime-card.high h3 { color: var(--accent-2); }
+  .regime-card p { font-size: 12px; margin: 0; color: var(--text-muted); line-height: 1.55; }
+
+  footer {
+    margin-top: 36px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    font-size: 11px;
+    color: var(--text-dim);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-family: var(--mono);
+  }
+  footer a { color: var(--accent-2); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+
+  /* Streaming scroll indicator */
+  .scan-line {
+    position: absolute;
+    left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(93,202,165,0.8), transparent);
+    z-index: 5;
+    pointer-events: none;
+    animation: scan 4s linear infinite;
+    opacity: 0.5;
+  }
+  @keyframes scan {
+    0% { top: 0; }
+    100% { top: 100%; }
+  }
+</style>
+</head>
+<body>
+<canvas class="stars" id="stars"></canvas>
+
+<div class="app">
+  <header>
+    <p class="eyebrow">SPR / GPM &nbsp;·&nbsp; Interactive Field Simulator</p>
+    <h1>
+      Structural persistence at the <span class="phi">golden ratio</span>
+    </h1>
+    <p class="byline">
+      Coupled scalar-field dynamics · real-time Field Equilibrium Mode detection · Christopher Peterson
+      · <a href="https://doi.org/10.5281/zenodo.19646938" target="_blank" rel="noopener">Gaia DR3 companion paper</a>
+    </p>
+  </header>
+
+  <div class="layout">
+    <div class="canvas-panel">
+      <div class="canvas-header">
+        <p class="canvas-title">// live_field · 128 × 128 · coupled P/E</p>
+        <span class="status-chip"><span class="dot"></span>RUNNING</span>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="field-canvas" width="128" height="128"></canvas>
+        <canvas id="glow-canvas" width="128" height="128"></canvas>
+        <div class="crosshair">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+            <line x1="50" y1="0" x2="50" y2="100" stroke="#5dcaa5" stroke-width="0.15" stroke-dasharray="1,2"/>
+            <line x1="0" y1="50" x2="100" y2="50" stroke="#5dcaa5" stroke-width="0.15" stroke-dasharray="1,2"/>
+            <circle cx="50" cy="50" r="20" fill="none" stroke="#5dcaa5" stroke-width="0.15" stroke-dasharray="1,2"/>
+            <circle cx="50" cy="50" r="38" fill="none" stroke="#5dcaa5" stroke-width="0.15" stroke-dasharray="1,2"/>
+          </svg>
+        </div>
+        <div class="scanlines"></div>
+        <div class="scan-line"></div>
+        <div class="corner-mark tl"></div>
+        <div class="corner-mark tr"></div>
+        <div class="corner-mark bl"></div>
+        <div class="corner-mark br"></div>
+        <div class="canvas-overlay" id="canvas-readout">T=0 · ratio=1.618</div>
+      </div>
+
+      <div class="canvas-legend">
+        <span><span class="leg-sw" style="background: #378add;"></span>P · pressure</span>
+        <span><span class="leg-sw" style="background: #d85a30;"></span>E · energy</span>
+        <span><span class="leg-sw" style="background: #5dcaa5; box-shadow: 0 0 6px rgba(93,202,165,0.6);"></span>coherent cores</span>
+      </div>
+    </div>
+
+    <div class="controls-panel">
+      <div class="ctrl-block">
+        <div class="ctrl-head">
+          <span class="ctrl-label">detune ratio &nbsp;·&nbsp; δ<sub>P</sub>/δ<sub>E</sub></span>
+          <span class="ctrl-val phi-hit" id="ratio-val">1.618</span>
+        </div>
+        <div class="slider-wrap">
+          <input type="range" id="ratio" min="0.8" max="2.6" step="0.01" value="1.618">
+          <span class="phi-tick">φ</span>
+        </div>
+      </div>
+
+      <div class="ctrl-block">
+        <div class="ctrl-head">
+          <span class="ctrl-label">noise forcing η</span>
+          <span class="ctrl-val" id="noise-val">0.012</span>
+        </div>
+        <input type="range" id="noise" min="0" max="0.05" step="0.001" value="0.012">
+      </div>
+
+      <div class="ctrl-block">
+        <div class="ctrl-head">
+          <span class="ctrl-label">coupling λ</span>
+          <span class="ctrl-val" id="lambda-val">1.00</span>
+        </div>
+        <input type="range" id="lambda" min="0.2" max="2.5" step="0.01" value="1.0">
+      </div>
+
+      <div class="ctrl-block">
+        <div class="ctrl-head">
+          <span class="ctrl-label">presets</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn phi-btn" id="preset-phi">φ · FEM</button>
+          <button class="btn" id="reset-btn">⟲ reseed</button>
+          <button class="btn" id="preset-low">&lt; φ · over-sync</button>
+          <button class="btn" id="preset-high">&gt; φ · frozen</button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-tile">
+          <p class="stat-tile-label">persistence Π</p>
+          <p class="stat-tile-val" id="stat-persistence">—</p>
+        </div>
+        <div class="stat-tile">
+          <p class="stat-tile-label">struct. var.</p>
+          <p class="stat-tile-val" id="stat-variance">—</p>
+        </div>
+        <div class="stat-tile">
+          <p class="stat-tile-label">coh. area %</p>
+          <p class="stat-tile-val" id="stat-coherent">—</p>
+        </div>
+      </div>
+
+      <div class="plot-wrap">
+        <div class="plot-header">
+          <p class="plot-title">// persistence · time series</p>
+          <span class="plot-legend" id="plot-legend">—</span>
+        </div>
+        <canvas id="plot-canvas" width="600" height="90"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="info-panel">
+    <h2>// regime map</h2>
+    <p>
+      Two coupled scalar fields <code>P</code> (pressure) and <code>E</code> (energy) evolve with cycling,
+      detune, and nonlinear exchange — the minimal components of the SPR framework.
+      Tune the detune ratio and watch structural persistence emerge only within a narrow band around the golden ratio
+      <em>φ</em> ≈ 1.618 — the Field Equilibrium Mode.
+    </p>
+    <div class="regime-grid">
+      <div class="regime-card low">
+        <h3>&lt; φ · over-synchronised</h3>
+        <p>Fields collapse into each other. Destructive alignment, structure dissolves, renuclearization fires repeatedly.</p>
+      </div>
+      <div class="regime-card at-phi">
+        <h3>= φ · Field Equilibrium Mode</h3>
+        <p>Coherent cores hold. Persistent tri-axial motifs. The system sits at the critical balance where linear dynamics and nonlinear saturation exactly cooperate.</p>
+      </div>
+      <div class="regime-card high">
+        <h3>&gt; φ · frozen</h3>
+        <p>Detune too strong, exchange too weak. Fields lock into static noise. No coherent structure can form.</p>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>SPR/GPM field simulator · v1.0 · April 2026</span>
+    <span><a href="https://orcid.org/0009-0006-8422-2453" target="_blank" rel="noopener">ORCID 0009-0006-8422-2453</a></span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  // Starfield backdrop
+  const starsCanvas = document.getElementById('stars');
+  function initStars() {
+    starsCanvas.width = window.innerWidth;
+    starsCanvas.height = window.innerHeight;
+    const sctx = starsCanvas.getContext('2d');
+    sctx.fillStyle = '#fff';
+    for (let i = 0; i < 140; i++) {
+      const x = Math.random() * starsCanvas.width;
+      const y = Math.random() * starsCanvas.height;
+      const r = Math.random() * 1.2;
+      sctx.globalAlpha = 0.25 + Math.random() * 0.6;
+      sctx.beginPath(); sctx.arc(x, y, r, 0, Math.PI*2); sctx.fill();
+    }
+    sctx.globalAlpha = 1;
+  }
+  initStars();
+  window.addEventListener('resize', initStars);
+
+  // Simulation
+  const N = 128;
+  const canvas = document.getElementById('field-canvas');
+  const glow   = document.getElementById('glow-canvas');
+  canvas.width = N; canvas.height = N;
+  glow.width = N; glow.height = N;
+  const ctx = canvas.getContext('2d');
+  const gctx = glow.getContext('2d');
+  const imageData = ctx.createImageData(N, N);
+  const glowData = gctx.createImageData(N, N);
+
+  let P = new Float32Array(N*N);
+  let E = new Float32Array(N*N);
+  let Pnew = new Float32Array(N*N);
+  let Enew = new Float32Array(N*N);
+
+  const phi = (1 + Math.sqrt(5))/2;
+  let ratio = phi;
+  let noise = 0.012;
+  let lambda = 1.0;
+  const omega = 0.9;
+  const D = 0.18;
+  const delta_E_base = 0.12;
+  const dt = 0.18;
+
+  function reseed() {
+    for (let i = 0; i < N*N; i++) {
+      P[i] = (Math.random() - 0.5) * 0.3;
+      E[i] = (Math.random() - 0.5) * 0.3;
+    }
+    for (let b = 0; b < 8; b++) {
+      const cx = 20 + Math.random()*(N-40);
+      const cy = 20 + Math.random()*(N-40);
+      const r = 4 + Math.random()*7;
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          const dx = x-cx, dy = y-cy;
+          const d2 = dx*dx + dy*dy;
+          if (d2 < r*r*3) {
+            const g = Math.exp(-d2/(r*r)) * 0.55;
+            P[y*N+x] += g * (Math.random() > 0.5 ? 1 : -1);
+            E[y*N+x] += g * (Math.random() > 0.5 ? 1 : -1);
+          }
+        }
+      }
+    }
+    history.length = 0;
+    persistence = 0;
+  }
+
+  function step() {
+    const delta_E = delta_E_base;
+    const delta_P = delta_E * ratio;
+    for (let y = 0; y < N; y++) {
+      const ym = (y - 1 + N) % N;
+      const yp = (y + 1) % N;
+      const rowY = y*N;
+      for (let x = 0; x < N; x++) {
+        const xm = (x - 1 + N) % N;
+        const xp = (x + 1) % N;
+        const idx = rowY + x;
+        const p = P[idx], e = E[idx];
+        const lp = P[rowY+xp] + P[rowY+xm] + P[yp*N+x] + P[ym*N+x] - 4*p;
+        const le = E[rowY+xp] + E[rowY+xm] + E[yp*N+x] + E[ym*N+x] - 4*e;
+        const pe = p*e;
+        const excP = lambda * (e - p*p*p) * 0.5 + 0.4*Math.tanh(pe);
+        const excE = lambda * (p - e*e*e) * 0.5 - 0.4*Math.tanh(pe);
+        const dP = omega * e - delta_P * p + excP + D * lp + (Math.random()-0.5) * noise;
+        const dE = -omega * p - delta_E * e + excE + D * le + (Math.random()-0.5) * noise;
+        let pn = p + dt * dP;
+        let en = e + dt * dE;
+        if (pn > 2) pn = 2; else if (pn < -2) pn = -2;
+        if (en > 2) en = 2; else if (en < -2) en = -2;
+        Pnew[idx] = pn;
+        Enew[idx] = en;
+      }
+    }
+    const tp = P; P = Pnew; Pnew = tp;
+    const te = E; E = Enew; Enew = te;
+  }
+
+  function render() {
+    let sSum = 0, sSqSum = 0, coherentCells = 0;
+    const data = imageData.data;
+    const gdata = glowData.data;
+
+    for (let y = 0; y < N; y++) {
+      const yp = (y + 1) % N;
+      const ym = (y - 1 + N) % N;
+      const rowY = y*N;
+      for (let x = 0; x < N; x++) {
+        const xp = (x + 1) % N;
+        const xm = (x - 1 + N) % N;
+        const idx = rowY + x;
+        const p = P[idx], e = E[idx];
+        const gradPx = (P[rowY+xp] - P[rowY+xm]) * 0.5;
+        const gradPy = (P[yp*N+x] - P[ym*N+x]) * 0.5;
+        const gradEx = (E[rowY+xp] - E[rowY+xm]) * 0.5;
+        const gradEy = (E[yp*N+x] - E[ym*N+x]) * 0.5;
+        const S = p*e + gradPx*gradEx + gradPy*gradEy;
+        sSum += S;
+        sSqSum += S*S;
+
+        // Rich color mapping: deep space → plasma at cores
+        const pN = Math.max(-1, Math.min(1, p));
+        const eN = Math.max(-1, Math.min(1, e));
+        const amp = Math.sqrt(p*p + e*e);
+
+        // Base colour: interpolated P/E balance with deep-space floor
+        let R = 8 + Math.max(0, eN) * 180;
+        let G = 10 + amp * 20;
+        let B = 18 + Math.max(0, pN) * 200;
+        // Negative P/E contribute differently (cooler, darker purples)
+        if (pN < 0) { R += -pN * 30; B += -pN * 40; }
+        if (eN < 0) { G += -eN * 20; R += -eN * 40; }
+
+        let gR = 0, gG = 0, gB = 0;
+
+        if (S > 0.06) {
+          const boost = Math.min(S * 2.2, 1.4);
+          // plasma green/teal coherence bloom
+          const glowAmt = boost * 220;
+          G = Math.min(255, G + glowAmt * 0.9);
+          R = Math.min(255, R + glowAmt * 0.15);
+          B = Math.min(255, B + glowAmt * 0.35);
+          coherentCells++;
+          // glow layer gets the bloom
+          gR = Math.min(255, boost * 80);
+          gG = Math.min(255, boost * 220);
+          gB = Math.min(255, boost * 160);
+        } else if (S < -0.04) {
+          R *= 0.5; G *= 0.5; B *= 0.6;
+        }
+
+        const o = idx * 4;
+        data[o] = R|0;
+        data[o+1] = G|0;
+        data[o+2] = B|0;
+        data[o+3] = 255;
+
+        gdata[o] = gR|0;
+        gdata[o+1] = gG|0;
+        gdata[o+2] = gB|0;
+        gdata[o+3] = gR + gG + gB > 30 ? 255 : 0;
+      }
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+    gctx.putImageData(glowData, 0, 0);
+
+    const n = N*N;
+    const mean = sSum/n;
+    const variance = sSqSum/n - mean*mean;
+    return { variance, coherentFrac: coherentCells/n };
+  }
+
+  // Stats & plot
+  let persistence = 0;
+  const history = [];
+  const MAX_HIST = 300;
+  const plotCanvas = document.getElementById('plot-canvas');
+  const pctx = plotCanvas.getContext('2d');
+
+  function drawPlot() {
+    // Retina crispness
+    const w = plotCanvas.clientWidth;
+    const h = plotCanvas.clientHeight;
+    const dpr = window.devicePixelRatio || 1;
+    if (plotCanvas.width !== w*dpr || plotCanvas.height !== h*dpr) {
+      plotCanvas.width = w*dpr;
+      plotCanvas.height = h*dpr;
+    }
+    pctx.setTransform(dpr,0,0,dpr,0,0);
+    pctx.clearRect(0,0,w,h);
+    // gridlines
+    pctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    pctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      const y = (h / 4) * i;
+      pctx.beginPath(); pctx.moveTo(0,y); pctx.lineTo(w,y); pctx.stroke();
+    }
+    // phi-hit shading: if current ratio is close to phi, teal glow
+    const phiDist = Math.abs(Math.log(ratio/phi));
+    let lineColor = '#d85a30';
+    if (phiDist < 0.04) lineColor = '#5dcaa5';
+    else if (phiDist < 0.12) lineColor = '#378add';
+
+    if (history.length > 1) {
+      pctx.beginPath();
+      for (let i = 0; i < history.length; i++) {
+        const x = (i / (MAX_HIST-1)) * w;
+        const v = Math.max(0, Math.min(1, history[i]));
+        const y = h - v * h;
+        if (i === 0) pctx.moveTo(x, y);
+        else pctx.lineTo(x, y);
+      }
+      // fill under
+      pctx.lineTo((history.length-1)/(MAX_HIST-1)*w, h);
+      pctx.lineTo(0, h);
+      pctx.closePath();
+      const g = pctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, lineColor + '44');
+      g.addColorStop(1, lineColor + '00');
+      pctx.fillStyle = g;
+      pctx.fill();
+
+      // stroke
+      pctx.beginPath();
+      for (let i = 0; i < history.length; i++) {
+        const x = (i / (MAX_HIST-1)) * w;
+        const v = Math.max(0, Math.min(1, history[i]));
+        const y = h - v * h;
+        if (i === 0) pctx.moveTo(x, y);
+        else pctx.lineTo(x, y);
+      }
+      pctx.strokeStyle = lineColor;
+      pctx.lineWidth = 1.5;
+      pctx.shadowColor = lineColor;
+      pctx.shadowBlur = 6;
+      pctx.stroke();
+      pctx.shadowBlur = 0;
+    }
+    // phi target line at y=1
+    pctx.strokeStyle = 'rgba(240,200,120,0.4)';
+    pctx.setLineDash([3,3]);
+    pctx.beginPath(); pctx.moveTo(0, 4); pctx.lineTo(w, 4); pctx.stroke();
+    pctx.setLineDash([]);
+  }
+
+  function updateStats(res, t) {
+    const target = Math.min(1, res.variance / 0.12);
+    persistence = persistence * 0.93 + target * 0.07;
+
+    history.push(persistence);
+    if (history.length > MAX_HIST) history.shift();
+
+    document.getElementById('stat-persistence').textContent = persistence.toFixed(3);
+    document.getElementById('stat-variance').textContent = res.variance.toFixed(4);
+    document.getElementById('stat-coherent').textContent = (res.coherentFrac * 100).toFixed(1);
+
+    const phiDist = Math.abs(Math.log(ratio/phi));
+    const regime = phiDist < 0.04 ? 'FEM · φ-locked' : phiDist < 0.12 ? 'near φ' : (ratio < phi ? 'over-sync' : 'frozen');
+    document.getElementById('plot-legend').textContent = regime;
+
+    document.getElementById('canvas-readout').textContent =
+      `T=${t} · ratio=${ratio.toFixed(3)} · Π=${persistence.toFixed(2)}`;
+
+    drawPlot();
+  }
+
+  // Controls
+  const ratioSlider = document.getElementById('ratio');
+  const ratioVal = document.getElementById('ratio-val');
+  const noiseSlider = document.getElementById('noise');
+  const noiseVal = document.getElementById('noise-val');
+  const lambdaSlider = document.getElementById('lambda');
+  const lambdaVal = document.getElementById('lambda-val');
+
+  function updateRatioDisplay() {
+    const dist = Math.abs(ratio - phi);
+    if (dist < 0.02) {
+      ratioVal.textContent = ratio.toFixed(3) + ' ≡ φ';
+      ratioVal.classList.add('phi-hit');
+    } else if (dist < 0.05) {
+      ratioVal.textContent = ratio.toFixed(3) + ' ≈ φ';
+      ratioVal.classList.add('phi-hit');
+    } else {
+      ratioVal.textContent = ratio.toFixed(3);
+      ratioVal.classList.remove('phi-hit');
+    }
+  }
+
+  ratioSlider.addEventListener('input', (e) => {
+    ratio = parseFloat(e.target.value);
+    updateRatioDisplay();
+  });
+  noiseSlider.addEventListener('input', (e) => {
+    noise = parseFloat(e.target.value);
+    noiseVal.textContent = noise.toFixed(3);
+  });
+  lambdaSlider.addEventListener('input', (e) => {
+    lambda = parseFloat(e.target.value);
+    lambdaVal.textContent = lambda.toFixed(2);
+  });
+  document.getElementById('preset-phi').addEventListener('click', () => {
+    ratio = phi; ratioSlider.value = phi; updateRatioDisplay();
+  });
+  document.getElementById('preset-low').addEventListener('click', () => {
+    ratio = 1.0; ratioSlider.value = 1.0; updateRatioDisplay();
+  });
+  document.getElementById('preset-high').addEventListener('click', () => {
+    ratio = 2.4; ratioSlider.value = 2.4; updateRatioDisplay();
+  });
+  document.getElementById('reset-btn').addEventListener('click', reseed);
+
+  updateRatioDisplay();
+  reseed();
+
+  let t = 0;
+  function loop() {
+    step(); step();
+    const res = render();
+    t++;
+    updateStats(res, t);
+    if (res.variance < 0.002 && t > 80) {
+      reseed();
+      persistence *= 0.6;
+      t = 0;
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

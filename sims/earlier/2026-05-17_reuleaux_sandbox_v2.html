@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Reuleaux Field — Layered Sandbox</title>
+<style>
+  :root{
+    --ink:#dfe6ea; --bg:#070a0d; --panel:#0e1418; --line:#1f2a30;
+    --accent:#3fd0c8; --accent2:#b8c4cc; --hot:#e0a23a; --dim:#5d6b72;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--ink);
+    font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;overflow:hidden}
+  #c{position:fixed;inset:0;display:block;cursor:grab}
+  #c.grabbing{cursor:grabbing}
+  #panel{position:fixed;top:18px;left:18px;width:290px;
+    background:rgba(14,20,24,.93);border:1px solid var(--line);
+    border-radius:5px;padding:16px 16px 14px;backdrop-filter:blur(7px);
+    font-size:11.5px;letter-spacing:.02em}
+  #panel h1{font-size:12px;font-weight:600;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--accent);margin-bottom:2px}
+  #panel .sub{font-size:9.5px;color:var(--dim);margin-bottom:14px;
+    letter-spacing:.05em}
+  .row{display:flex;align-items:center;justify-content:space-between;
+    margin:11px 0 4px}
+  .row label{font-size:10.5px;letter-spacing:.04em}
+  .row .val{font-size:10.5px;color:var(--accent);font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none;width:100%;height:3px;
+    background:var(--line);border-radius:2px;outline:none;margin:6px 0 2px}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;
+    width:13px;height:13px;border-radius:50%;background:var(--accent);
+    cursor:pointer;border:2px solid var(--bg)}
+  .btnrow{display:flex;gap:6px;margin-top:13px;flex-wrap:wrap}
+  button{flex:1;min-width:74px;background:var(--panel);color:var(--ink);
+    border:1px solid var(--line);padding:8px 6px;border-radius:3px;
+    font-family:inherit;font-size:9.5px;letter-spacing:.06em;cursor:pointer;
+    text-transform:uppercase;transition:.15s}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+  .hr{height:1px;background:var(--line);margin:14px 0 4px}
+  .sectit{font-size:9px;color:var(--dim);letter-spacing:.14em;
+    text-transform:uppercase;margin:14px 0 2px}
+  .selbox{border:1px solid var(--line);border-radius:3px;padding:9px 10px;
+    margin-top:7px;background:rgba(63,208,200,.05)}
+  .selbox.none{opacity:.5}
+  .tag{position:fixed;top:18px;right:18px;font-size:9px;color:var(--dim);
+    letter-spacing:.11em;text-transform:uppercase;text-align:right;line-height:1.7}
+  .hint{position:fixed;bottom:14px;left:18px;font-size:9.5px;
+    color:var(--dim);letter-spacing:.04em;line-height:1.7}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="panel">
+  <h1>Reuleaux Field</h1>
+  <div class="sub">layered sandbox · no claims · for the eye</div>
+
+  <div class="sectip sectit">Global</div>
+  <div class="row"><label>Spin speed</label>
+    <span class="val" id="vSpeed">0.35</span></div>
+  <input type="range" id="speed" min="0" max="3" step="0.01" value="0.35"/>
+  <div class="row"><label>Sync plane tilt</label>
+    <span class="val" id="vTilt">0°</span></div>
+  <input type="range" id="tilt" min="0" max="180" step="1" value="0"/>
+  <div class="btnrow">
+    <button id="sync">Sync all</button>
+    <button id="randomize">Randomize</button>
+  </div>
+  <div class="btnrow">
+    <button id="mSolid" class="on">Solids</button>
+    <button id="mVoid">Mercury void</button>
+  </div>
+  <div class="btnrow">
+    <button id="camspin">Cam orbit</button>
+    <button id="cap">Screen cap</button>
+    <button id="reset">Reset</button>
+  </div>
+
+  <div class="hr"></div>
+  <div class="sectit">Selected unit</div>
+  <div class="selbox none" id="selbox">
+    <div class="row"><label>none — click a body</label></div>
+  </div>
+</div>
+
+<div class="tag">9×9 × 3 layers · 243 bodies<br/>
+drag bg = orbit · scroll = zoom<br/>
+right-drag = pan · drag body = move</div>
+<div class="hint">click body → select · drag selected body to reposition<br/>
+slider below controls only the selected unit</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const S={ speed:0.35, tilt:0, synced:false, voidMode:false,
+  camOrbit:false, selected:-1, dragBody:false };
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x070a0d);
+scene.fog=new THREE.FogExp2(0x070a0d,0.020);
+
+const cam=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,0.1,500);
+const renderer=new THREE.WebGLRenderer({
+  canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+
+// --- environment for metal reflections (procedural mercury sky) ---
+function envTex(){
+  const cnv=document.createElement('canvas');cnv.width=cnv.height=256;
+  const x=cnv.getContext('2d');
+  const g=x.createLinearGradient(0,0,0,256);
+  g.addColorStop(0,'#cdd6db');g.addColorStop(0.45,'#7d8c93');
+  g.addColorStop(0.55,'#3b474d');g.addColorStop(1,'#0c1114');
+  x.fillStyle=g;x.fillRect(0,0,256,256);
+  for(let i=0;i<40;i++){x.fillStyle='rgba(255,255,255,'+(Math.random()*0.06)+')';
+    x.fillRect(Math.random()*256,Math.random()*256,Math.random()*60,2);}
+  const t=new THREE.CanvasTexture(cnv);
+  t.mapping=THREE.EquirectangularReflectionMapping;return t;
+}
+const ENV=envTex(); scene.environment=ENV;
+
+scene.add(new THREE.AmbientLight(0x2a3338,0.6));
+const key=new THREE.DirectionalLight(0xeaf2f5,1.0);key.position.set(9,16,7);scene.add(key);
+const rim=new THREE.DirectionalLight(0x3fd0c8,0.45);rim.position.set(-11,3,-9);scene.add(rim);
+
+// orbit
+let drag=false,pan=false,px=0,py=0,downX=0,downY=0;
+let theta=0.7,phi=0.95,rad=34,tx=0,ty=0;
+const cv=renderer.domElement;
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+const dragPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const hitPt=new THREE.Vector3();
+
+cv.addEventListener('mousedown',e=>{
+  px=downX=e.clientX;py=downY=e.clientY;
+  if(e.button===2){pan=true;return;}
+  // body pick first
+  mouse.x=(e.clientX/innerWidth)*2-1;
+  mouse.y=-(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(mouse,cam);
+  const hit=ray.intersectObjects(grid);
+  if(hit.length){
+    S.selected=hit[0].object.userData.idx; select(S.selected);
+    S.dragBody=true; cv.classList.add('grabbing');
+    dragPlane.constant=-hit[0].object.position.y;
+  } else { drag=true; }
+});
+addEventListener('mouseup',()=>{drag=pan=S.dragBody=false;
+  cv.classList.remove('grabbing');});
+addEventListener('mousemove',e=>{
+  const dx=e.clientX-px,dy=e.clientY-py;px=e.clientX;py=e.clientY;
+  if(S.dragBody&&S.selected>=0){
+    mouse.x=(e.clientX/innerWidth)*2-1;
+    mouse.y=-(e.clientY/innerHeight)*2+1;
+    ray.setFromCamera(mouse,cam);
+    if(ray.ray.intersectPlane(dragPlane,hitPt)){
+      const m=grid[S.selected];
+      m.position.x=hitPt.x; m.position.z=hitPt.z;
+    }
+    return;
+  }
+  if(drag){theta-=dx*0.005;phi=Math.max(0.05,Math.min(Math.PI-0.05,phi-dy*0.005));}
+  if(pan){tx-=dx*0.035;ty+=dy*0.035;}
+});
+cv.addEventListener('wheel',e=>{rad=Math.max(7,Math.min(110,rad+e.deltaY*0.022));
+  e.preventDefault();},{passive:false});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+function updateCam(){ if(S.camOrbit)theta+=0.0024;
+  cam.position.set(tx+rad*Math.sin(phi)*Math.cos(theta),
+    ty+rad*Math.cos(phi),rad*Math.sin(phi)*Math.sin(theta));
+  cam.lookAt(tx,ty,0);}
+
+// geometry
+function tetraVerts(){
+  let v=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(p=>new THREE.Vector3(...p));
+  const e=v[0].distanceTo(v[1]);return v.map(p=>p.multiplyScalar(1/e));}
+const TV=tetraVerts(),BALL=1.0;
+function buildBody(){
+  const c=new THREE.Vector3();TV.forEach(p=>c.add(p));c.multiplyScalar(0.25);
+  const NU=42,NV=42,pos=[],idx=[];
+  for(let i=0;i<NU;i++){const a=Math.PI*i/(NU-1);
+    for(let j=0;j<NV;j++){const b=2*Math.PI*j/(NV-1);
+      const d=new THREE.Vector3(Math.sin(a)*Math.cos(b),
+        Math.sin(a)*Math.sin(b),Math.cos(a));
+      let tmin=Infinity;
+      for(const vk of TV){const oc=c.clone().sub(vk);
+        const A=d.dot(d),B=2*oc.dot(d),C=oc.dot(oc)-BALL*BALL;
+        const disc=B*B-4*A*C;if(disc<0)continue;
+        for(const t of[(-B+Math.sqrt(disc))/(2*A),(-B-Math.sqrt(disc))/(2*A)]){
+          if(t>1e-4){const P=c.clone().add(d.clone().multiplyScalar(t));
+            let ok=true;for(const vv of TV)if(P.distanceTo(vv)>BALL+1e-4){ok=false;break;}
+            if(ok&&t<tmin)tmin=t;}}}
+      const r=isFinite(tmin)?tmin:0;
+      const P=c.clone().add(d.clone().multiplyScalar(r));
+      pos.push(P.x,P.y,P.z);}}
+  for(let i=0;i<NU-1;i++)for(let j=0;j<NV-1;j++){
+    const a=i*NV+j,b=a+1,dd=a+NV,e=dd+1;idx.push(a,dd,b,b,dd,e);}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(idx);g.computeVertexNormals();return g;}
+const GEO=buildBody();
+
+// materials: darker shapes; mercury = liquid metal
+const matSolid=new THREE.MeshStandardMaterial({
+  color:0x2a3640,roughness:0.5,metalness:0.35,envMap:ENV,envMapIntensity:0.5});
+const matSel=new THREE.MeshStandardMaterial({
+  color:0x3fd0c8,roughness:0.3,metalness:0.5,envMap:ENV,envMapIntensity:0.8});
+const matMerc=new THREE.MeshStandardMaterial({
+  color:0xc4ccd0,roughness:0.06,metalness:1.0,envMap:ENV,envMapIntensity:1.4});
+
+const N=9, L=3, GAP=1.92, LAYER=2.05; // closer, still no contact
+const grid=[],root=new THREE.Group();scene.add(root);
+function home(i,j,k){return new THREE.Vector3(
+  (i-(N-1)/2)*GAP,(k-(L-1)/2)*LAYER,(j-(N-1)/2)*GAP);}
+for(let k=0;k<L;k++)for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+  const m=new THREE.Mesh(GEO,matSolid);
+  m.position.copy(home(i,j,k));
+  m.userData={phase:Math.random()*6.28,
+    axis:new THREE.Vector3(Math.random()-.5,Math.random()-.5,
+      Math.random()-.5).normalize(),
+    spd:1.0, scl:1.0, idx:grid.length, home:home(i,j,k).clone()};
+  m.scale.setScalar(0.86); // shrink slightly so closer spacing stays clear
+  root.add(m);grid.push(m);}
+
+const $=id=>document.getElementById(id);
+$('speed').oninput=e=>{S.speed=+e.target.value;
+  $('vSpeed').textContent=S.speed.toFixed(2);};
+$('tilt').oninput=e=>{S.tilt=+e.target.value*Math.PI/180;
+  $('vTilt').textContent=e.target.value+'°';};
+$('sync').onclick=()=>{S.synced=!S.synced;$('sync').classList.toggle('on',S.synced);
+  if(S.synced)grid.forEach(m=>m.userData.phase=0);};
+$('randomize').onclick=()=>{S.synced=false;$('sync').classList.remove('on');
+  grid.forEach(m=>{m.userData.phase=Math.random()*6.28;
+    m.userData.axis=new THREE.Vector3(Math.random()-.5,Math.random()-.5,
+      Math.random()-.5).normalize();});};
+$('camspin').onclick=()=>{S.camOrbit=!S.camOrbit;
+  $('camspin').classList.toggle('on',S.camOrbit);};
+$('reset').onclick=()=>{grid.forEach(m=>{m.position.copy(m.userData.home);
+  m.userData.spd=1;m.userData.scl=1;m.scale.setScalar(0.86);});
+  S.selected=-1;select(-1);};
+$('mSolid').onclick=()=>setVoid(false);
+$('mVoid').onclick=()=>setVoid(true);
+function setVoid(v){S.voidMode=v;$('mSolid').classList.toggle('on',!v);
+  $('mVoid').classList.toggle('on',v);
+  scene.fog.density=v?0.012:0.020;
+  scene.background=new THREE.Color(v?0x10171b:0x070a0d);}
+$('cap').onclick=()=>{renderer.render(scene,cam);
+  const a=document.createElement('a');
+  a.download='reuleaux_field_'+Date.now()+'.png';
+  a.href=renderer.domElement.toDataURL('image/png');a.click();};
+
+function select(i){
+  const box=$('selbox');
+  if(i<0){box.className='selbox none';
+    box.innerHTML='<div class="row"><label>none — click a body</label></div>';
+    return;}
+  const m=grid[i];box.className='selbox';
+  box.innerHTML=
+   '<div class="row"><label>Unit #'+i+'</label>'+
+   '<span class="val" id="uS">'+m.userData.spd.toFixed(2)+'×</span></div>'+
+   '<input type="range" id="uspd" min="0" max="4" step="0.01" value="'+
+     m.userData.spd+'"/>'+
+   '<div class="row"><label>Size</label>'+
+   '<span class="val" id="uZ">'+m.userData.scl.toFixed(2)+'×</span></div>'+
+   '<input type="range" id="uscl" min="0.4" max="1.3" step="0.01" value="'+
+     m.userData.scl+'"/>';
+  $('uspd').oninput=e=>{m.userData.spd=+e.target.value;
+    $('uS').textContent=m.userData.spd.toFixed(2)+'×';};
+  $('uscl').oninput=e=>{m.userData.scl=+e.target.value;
+    m.scale.setScalar(0.86*m.userData.scl);
+    $('uZ').textContent=m.userData.scl.toFixed(2)+'×';};
+}
+
+let tp=performance.now();
+function loop(now){
+  const dt=(now-tp)/1000;tp=now;
+  const sa=new THREE.Vector3(Math.sin(S.tilt),Math.cos(S.tilt),0).normalize();
+  for(const m of grid){
+    const sel=m.userData.idx===S.selected;
+    const sp=S.speed*m.userData.spd;
+    if(S.synced){m.userData.phase+=sp*dt;
+      m.setRotationFromAxisAngle(sa,m.userData.phase);}
+    else{m.userData.phase+=sp*dt*0.7;
+      m.setRotationFromAxisAngle(m.userData.axis,m.userData.phase);}
+    m.material=S.voidMode?matMerc:(sel?matSel:matSolid);
+  }
+  updateCam();renderer.render(scene,cam);requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;
+  cam.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>

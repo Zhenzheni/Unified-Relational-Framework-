@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPM · Canonical Field</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; background:#010308; }
+
+/* ── LAYOUT: field left, panel right ── */
+#layout {
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+}
+
+#field-wrap {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+#fc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+/* ── SIDE PANEL ── */
+#panel {
+  width: 260px;
+  flex-shrink: 0;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: rgba(1,4,12,0.97);
+  border-left: 1px solid rgba(50,120,255,0.15);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 18px 20px;
+  gap: 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(50,120,255,0.2) transparent;
+}
+
+.p-title {
+  font-family: 'Courier New', monospace;
+  font-size: 10px;
+  letter-spacing: 0.25em;
+  color: rgba(90,170,255,0.9);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.p-sub {
+  font-family: 'Courier New', monospace;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: rgba(50,100,200,0.4);
+  margin-bottom: 18px;
+}
+
+/* stats grid */
+.stats {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 6px;
+  margin-bottom: 18px;
+}
+.s-label {
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(50,110,210,0.5);
+}
+.s-val {
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  color: rgba(130,255,160,0.9);
+  text-align: right;
+}
+.s-red { color: rgba(255,70,30,0.9); }
+.s-amber { color: rgba(255,180,40,0.9); }
+
+.divider {
+  border: none;
+  border-top: 1px solid rgba(50,120,255,0.1);
+  margin: 14px 0;
+}
+
+/* section header */
+.sec {
+  font-family: 'Courier New', monospace;
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  color: rgba(50,110,200,0.4);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+}
+
+/* slider rows */
+.sg {
+  margin-bottom: 12px;
+}
+.sg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+.sg-name {
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  color: rgba(70,140,240,0.6);
+}
+.sg-eq {
+  font-family: 'Courier New', monospace;
+  font-size: 8px;
+  color: rgba(50,100,180,0.35);
+  font-style: italic;
+}
+.sg-val {
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  color: rgba(140,215,255,0.9);
+}
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 2px;
+  background: rgba(50,120,255,0.15);
+  outline: none;
+  border-radius: 1px;
+  display: block;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: rgba(70,160,255,0.85);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+input[type=range]::-webkit-slider-thumb:hover {
+  background: rgba(100,210,255,1);
+}
+
+/* legend */
+.leg {
+  display: grid;
+  grid-template-columns: 9px 1fr;
+  gap: 5px 8px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.ld {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.ll {
+  font-family: 'Courier New', monospace;
+  font-size: 8.5px;
+  color: rgba(50,110,200,0.5);
+  letter-spacing: 0.04em;
+}
+
+/* buttons */
+.btn-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.btn {
+  flex: 1;
+  padding: 8px 0;
+  background: rgba(50,120,255,0.07);
+  border: 1px solid rgba(50,120,255,0.22);
+  color: rgba(90,160,255,0.7);
+  font-family: 'Courier New', monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+.btn:hover {
+  background: rgba(50,120,255,0.16);
+  color: rgba(130,200,255,0.9);
+}
+.btn-danger {
+  border-color: rgba(255,70,30,0.22);
+  color: rgba(255,100,60,0.6);
+}
+.btn-danger:hover {
+  background: rgba(255,70,30,0.1);
+  color: rgba(255,130,80,0.9);
+}
+
+/* phase bar */
+.phase-bar {
+  height: 3px;
+  background: linear-gradient(90deg,
+    rgba(255,30,30,0.6) 0%,
+    rgba(255,180,30,0.6) 25%,
+    rgba(30,200,255,0.6) 50%,
+    rgba(30,255,120,0.6) 75%,
+    rgba(255,30,30,0.6) 100%
+  );
+  border-radius: 2px;
+  margin-bottom: 8px;
+  opacity: 0.5;
+}
+
+.hint {
+  font-family: 'Courier New', monospace;
+  font-size: 8px;
+  color: rgba(50,100,180,0.3);
+  line-height: 1.8;
+  letter-spacing: 0.05em;
+  margin-top: 12px;
+}
+</style>
+</head>
+<body>
+<div id="layout">
+
+  <!-- FIELD -->
+  <div id="field-wrap">
+    <canvas id="fc"></canvas>
+  </div>
+
+  <!-- SIDE PANEL -->
+  <div id="panel">
+    <div class="p-title">GPM · Field</div>
+    <div class="p-sub">Canonical PDE · Topological Mass</div>
+
+    <div class="stats">
+      <span class="s-label">COHERENT REGIONS</span> <span class="s-val" id="st-nodes">0</span>
+      <span class="s-label">MAX |P|</span>           <span class="s-val" id="st-maxp">0.000</span>
+      <span class="s-label">MEAN γ</span>            <span class="s-val s-amber" id="st-gamma">0.000</span>
+      <span class="s-label">VIOLATIONS</span>        <span class="s-val s-red" id="st-viol">0</span>
+      <span class="s-label">MEAN z (redshift)</span> <span class="s-val s-amber" id="st-z">0.000</span>
+      <span class="s-label">FRAME</span>             <span class="s-val" id="st-frame">0</span>
+    </div>
+
+    <hr class="divider">
+    <div class="sec">PDE Parameters</div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">WAVE SPEED c</span>
+        <span class="sg-eq">c²∇²P</span>
+        <span class="sg-val" id="lc">0.38</span>
+      </div>
+      <input type="range" id="sc" min="0.1" max="0.68" step="0.01" value="0.38">
+    </div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">CONFINEMENT α</span>
+        <span class="sg-eq">−αP</span>
+        <span class="sg-val" id="la">0.030</span>
+      </div>
+      <input type="range" id="sa" min="0.005" max="0.12" step="0.001" value="0.030">
+    </div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">COLLAPSE PRESSURE β</span>
+        <span class="sg-eq">−β|∇P|²P</span>
+        <span class="sg-val" id="lb">0.15</span>
+      </div>
+      <input type="range" id="sb" min="0.0" max="0.6" step="0.005" value="0.15">
+    </div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">DAMPING η</span>
+        <span class="sg-eq">−η∂P/∂t</span>
+        <span class="sg-val" id="le">0.004</span>
+      </div>
+      <input type="range" id="se" min="0.0" max="0.03" step="0.001" value="0.004">
+    </div>
+
+    <hr class="divider">
+    <div class="sec">Coherence Detection</div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">COH. THRESHOLD</span>
+        <span class="sg-eq">C_thresh</span>
+        <span class="sg-val" id="lth">0.35</span>
+      </div>
+      <input type="range" id="sth" min="0.05" max="0.8" step="0.01" value="0.35">
+    </div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">RECURSION LIMIT γ_c</span>
+        <span class="sg-eq">|dC/dt|</span>
+        <span class="sg-val" id="lgc">0.08</span>
+      </div>
+      <input type="range" id="sgc" min="0.01" max="0.3" step="0.005" value="0.08">
+    </div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">PERSIST FRAMES N</span>
+        <span class="sg-eq">stability</span>
+        <span class="sg-val" id="lpf">18</span>
+      </div>
+      <input type="range" id="spf" min="4" max="60" step="1" value="18">
+    </div>
+
+    <hr class="divider">
+    <div class="sec">Background Field</div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">BG AMPLITUDE</span>
+        <span class="sg-eq">A·sin(Ωt)</span>
+        <span class="sg-val" id="lba">0.006</span>
+      </div>
+      <input type="range" id="sba" min="0" max="0.03" step="0.001" value="0.006">
+    </div>
+
+    <div class="sg">
+      <div class="sg-head">
+        <span class="sg-name">BG FREQUENCY Ω</span>
+        <span class="sg-eq">φ_bg</span>
+        <span class="sg-val" id="lbf">0.011</span>
+      </div>
+      <input type="range" id="sbf" min="0.002" max="0.04" step="0.001" value="0.011">
+    </div>
+
+    <hr class="divider">
+    <div class="sec">Visualization</div>
+
+    <div class="phase-bar"></div>
+
+    <div class="leg">
+      <div class="ld" style="background:#020610"></div><span class="ll">vacuum · P≈0</span>
+      <div class="ld" style="background:#0a2860"></div><span class="ll">propagating field</span>
+      <div class="ld" style="background:#1060d0"></div><span class="ll">coherent pressure</span>
+      <div class="ld" style="background:#18d0f0"></div><span class="ll">phase-locked zone</span>
+      <div class="ld" style="background:#f0f4ff"></div><span class="ll">shell boundary rₙ</span>
+      <div class="ld" style="background:#f09020"></div><span class="ll">phase strain · z</span>
+      <div class="ld" style="background:#ff2808"></div><span class="ll">collapse · 511 keV</span>
+      <div class="ld" style="background:#28ff80"></div><span class="ll">stable topology</span>
+    </div>
+
+    <hr class="divider">
+
+    <div class="btn-row">
+      <button class="btn" onclick="resetField()">↺ Reset</button>
+      <button class="btn btn-danger" onclick="collapseAll()">⚡ Collapse</button>
+    </div>
+
+    <div class="hint">
+      CLICK/DRAG · inject perturbation<br>
+      Mass = stable recursion topology.<br>
+      No pre-declared sources.<br><br>
+      ∂²P/∂t² = c²∇²P − αP − β|∇P|²P − η∂P/∂t
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── GRID ─────────────────────────────────────────────────────────────────────
+const GW = 260, GH = 190, N = GW * GH;
+
+const canvas = document.getElementById('fc');
+const ctx    = canvas.getContext('2d');
+const wrap   = document.getElementById('field-wrap');
+
+const off   = document.createElement('canvas');
+off.width   = GW; off.height = GH;
+const octx  = off.getContext('2d');
+const img   = octx.createImageData(GW, GH);
+const px    = img.data;
+
+let FW, FH;
+function resize() {
+  FW = canvas.width  = wrap.clientWidth;
+  FH = canvas.height = wrap.clientHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── FIELD BUFFERS ─────────────────────────────────────────────────────────────
+let P     = new Float32Array(N);
+let Pprev = new Float32Array(N);
+let Pnext = new Float32Array(N);
+
+// Phase tracking — current and previous for γ = |dC/dt|
+let C     = new Float32Array(N);   // coherence
+let Cprev = new Float32Array(N);   // previous frame coherence
+let phase = new Float32Array(N);   // accumulated local phase
+
+// Persistence counter — pure topology, no objects
+const persist = new Uint16Array(N);  // frames cell has been stable
+
+// ── PARAMS ───────────────────────────────────────────────────────────────────
+const P_ = {
+  c:   0.38,
+  a:   0.030,   // alpha — confinement
+  b:   0.15,    // beta  — collapse pressure
+  e:   0.004,   // eta   — damping
+  th:  0.35,    // coherence threshold
+  gc:  0.08,    // gamma_c — recursion limit
+  pf:  18,      // persist frames
+  ba:  0.006,   // bg amplitude
+  bf:  0.011,   // bg frequency
+};
+
+function bind(id, key, lid, digits) {
+  const el = document.getElementById(id);
+  const lv = document.getElementById(lid);
+  el.addEventListener('input', () => {
+    P_[key] = parseFloat(el.value);
+    lv.textContent = parseFloat(el.value).toFixed(digits ?? 3);
+  });
+}
+bind('sc',  'c',  'lc',  2);
+bind('sa',  'a',  'la',  3);
+bind('sb',  'b',  'lb',  3);
+bind('se',  'e',  'le',  3);
+bind('sth', 'th', 'lth', 2);
+bind('sgc', 'gc', 'lgc', 3);
+bind('spf', 'pf', 'lpf', 0);
+bind('sba', 'ba', 'lba', 3);
+bind('sbf', 'bf', 'lbf', 3);
+
+// ── VIOLATION STORE ───────────────────────────────────────────────────────────
+let violations    = [];
+let totalViol     = 0;
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+function resetField() {
+  for (let i = 0; i < N; i++) {
+    P[i]       = (Math.random() - 0.5) * 0.14;
+    Pprev[i]   = (Math.random() - 0.5) * 0.14;
+    phase[i]   = Math.random() * Math.PI * 2;
+    C[i]       = 0;
+    Cprev[i]   = 0;
+    persist[i] = 0;
+  }
+  violations = [];
+  totalViol  = 0;
+  frame      = 0;
+  maxP       = 0.12;
+}
+
+// Force a collapse event everywhere
+function collapseAll() {
+  for (let i = 0; i < N; i++) {
+    if (Math.abs(P[i]) > 0.2) {
+      const x = i % GW, y = Math.floor(i / GW);
+      violations.push({ gx: x, gy: y, r: 0, maxR: 30 + Math.random() * 25, energy: Math.abs(P[i]) });
+      totalViol++;
+    }
+    P[i]     *= 0.05;
+    Pprev[i] *= 0.05;
+    persist[i] = 0;
+  }
+}
+
+resetField();
+
+// ── HELPERS ──────────────────────────────────────────────────────────────────
+function idx(x, y) {
+  return ((y + GH) % GH) * GW + ((x + GW) % GW);
+}
+
+function laplacian(x, y) {
+  return P[idx(x+1,y)] + P[idx(x-1,y)]
+       + P[idx(x,y+1)] + P[idx(x,y-1)]
+       - 4.0 * P[y * GW + x];
+}
+
+function grad2(x, y) {
+  const gx = (P[idx(x+1,y)] - P[idx(x-1,y)]) * 0.5;
+  const gy = (P[idx(x,y+1)] - P[idx(x,y-1)]) * 0.5;
+  return gx*gx + gy*gy;
+}
+
+function sigmoidC(p) {
+  return 1.0 / (1.0 + Math.exp(-10.0 * (Math.abs(p) - P_.th)));
+}
+
+// Local frequency estimate from amplitude ratio
+function localFreq(i) {
+  const denom = Math.abs(P[i]) + Math.abs(Pprev[i]) + 1e-6;
+  const ratio = Math.max(-1, Math.min(1, (P[i] + Pprev[i]) / (2 * denom) ));
+  return Math.acos(ratio) / (2 * Math.PI);
+}
+
+// ── FIELD STEP ────────────────────────────────────────────────────────────────
+let frame = 0;
+let maxP  = 0.12;
+
+function step() {
+  const c2  = P_.c * P_.c;
+  const a   = P_.a;
+  const b   = P_.b;
+  const e   = P_.e;
+  const th  = P_.th;
+  const gc  = P_.gc;
+  const pf  = P_.pf;
+  const bg  = P_.ba * Math.sin(frame * P_.bf);  // φ_bg = A·sin(Ωt)
+  const bgPhase = frame * P_.bf;                 // global phase reference
+
+  // update Cprev
+  for (let i = 0; i < N; i++) Cprev[i] = C[i];
+
+  for (let y = 1; y < GH - 1; y++) {
+    for (let x = 1; x < GW - 1; x++) {
+      const i  = y * GW + x;
+      const pi = P[i];
+      const pp = Pprev[i];
+
+      // ── CANONICAL GPM PDE ──
+      // ∂²P/∂t² = c²∇²P − αP − β|∇P|²P − η∂P/∂t
+      const lap  = laplacian(x, y);
+      const g2   = grad2(x, y);
+      const dP   = pi - pp;          // ≈ ∂P/∂t (discrete)
+
+      let pn = 2*pi - pp
+             + c2  * lap
+             - a   * pi
+             - b   * g2 * pi
+             - e   * dP
+             + bg;
+
+      // ── RECURSIVE COLLAPSE (III) ──
+      // γ = |dC/dt| — track coherence velocity
+      const ci  = sigmoidC(pi);
+      const gam = Math.abs(ci - Cprev[i]);
+      C[i]      = ci;
+
+      if (gam > gc && ci > 0.3) {
+        // Energy redistribution: drain local, push outward to neighbors
+        const energy = Math.abs(pi) * 0.4;
+        const impulse = energy * 0.25;
+        // radial burst to 4-neighbors
+        Pnext[idx(x+1,y)] = (Pnext[idx(x+1,y)] || 0) + impulse;
+        Pnext[idx(x-1,y)] = (Pnext[idx(x-1,y)] || 0) + impulse;
+        Pnext[idx(x,y+1)] = (Pnext[idx(x,y+1)] || 0) + impulse;
+        Pnext[idx(x,y-1)] = (Pnext[idx(x,y-1)] || 0) + impulse;
+        pn *= 0.15;   // drain local phase memory
+        persist[i] = 0;
+
+        if (Math.random() < 0.003) {
+          violations.push({ gx: x, gy: y, r: 0, maxR: 20 + Math.random()*20, energy });
+          totalViol++;
+        }
+      }
+
+      // ── PERSISTENCE TOPOLOGY (II) ──
+      // C > threshold AND γ < γ_c → stable recursion
+      if (ci > th && gam < gc) {
+        persist[i] = Math.min(persist[i] + 1, 255);
+      } else {
+        persist[i] = Math.max(persist[i] - 1, 0);
+      }
+
+      // phase accumulation for redshift
+      phase[i] += 0.06 * pi;
+
+      // clamp
+      pn = Math.max(-3.0, Math.min(3.0, pn));
+      Pnext[i] = pn;
+    }
+  }
+
+  // buffer swap
+  const tmp = Pprev; Pprev = P; P = Pnext; Pnext = tmp;
+  // clear Pnext for next step (important since we add impulses above)
+  Pnext.fill(0);
+
+  // age violations
+  for (const v of violations) v.r += 1.0;
+  violations = violations.filter(v => v.r < v.maxR);
+
+  frame++;
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+function render() {
+  // running max
+  let lm = 0.06;
+  for (let i = 0; i < N; i++) {
+    const a = Math.abs(P[i]);
+    if (a > lm) lm = a;
+  }
+  maxP += (lm - maxP) * 0.05;
+  const inv = 1.0 / maxP;
+
+  // global phase reference for redshift
+  const bgPhase = Math.sin(frame * P_.bf);
+
+  // coherent region count
+  let cohRegions = 0;
+  let sumGamma   = 0;
+  let sumZ       = 0;
+
+  for (let y = 0; y < GH; y++) {
+    for (let x = 0; x < GW; x++) {
+      const i   = y * GW + x;
+      const p   = P[i];
+      const pN  = p * inv;
+      const pA  = Math.abs(pN);
+      const ci  = C[i];
+      const per = persist[i] / 255.0;     // 0..1 persistence
+      const gam = Math.abs(ci - Cprev[i]);
+      const g2n = grad2(x, y) * inv * inv;
+
+      // IV. spectral shells — regions where ∇f ≈ 0 (standing wave nodes)
+      const f    = localFreq(i);
+      const fR   = Math.abs(f - 0.08);   // deviation from target freq
+      const shell = fR < 0.015 && pA > 0.1;
+
+      // V. redshift — local phase lag vs background
+      const localPhase = Math.sin(phase[i]);
+      const z = (localPhase - bgPhase) * 0.5 + 0.5;   // 0..1
+
+      sumGamma += gam;
+      sumZ     += z;
+      if (per > 0.6) cohRegions++;
+
+      // ── COLOR ──
+      let r = 0, g = 0, b = 0;
+
+      if (gam > P_.gc && ci > 0.3) {
+        // RECURSIVE COLLAPSE — hot white-red
+        const t = Math.min(1, gam / (P_.gc * 2));
+        r = Math.floor(220 + t * 35);
+        g = Math.floor(40  + t * 30);
+        b = Math.floor(10);
+
+      } else if (z > 0.65 && pA > 0.15) {
+        // PHASE STRAIN / REDSHIFT — amber-orange
+        const zn = (z - 0.65) / 0.35;
+        r = Math.floor(180 + zn * 65);
+        g = Math.floor(80  + zn * 70);
+        b = Math.floor(8);
+
+      } else if (per > 0.6) {
+        // STABLE TOPOLOGY (mass) — cyan-teal bloom
+        const t = (per - 0.6) / 0.4;
+        r = Math.floor(8   + t * 20);
+        g = Math.floor(120 + t * 120);
+        b = Math.floor(150 + t * 90);
+
+      } else if (shell) {
+        // SPECTRAL SHELL BOUNDARY — bright blue-white
+        r = Math.floor(160 + pA * 80);
+        g = Math.floor(200 + pA * 50);
+        b = Math.floor(240 + pA * 15);
+
+      } else {
+        // BASE FIELD — luminance from amplitude, hue from phase
+        const lum = Math.pow(pA, 0.45);
+        const ph  = ((phase[i] % (Math.PI*2)) + Math.PI*2) % (Math.PI*2);
+        const pb  = 0.5 + 0.5 * Math.cos(ph);
+
+        if (pN >= 0) {
+          r = Math.floor(lum * (12  + pb * 18));
+          g = Math.floor(lum * (50  + pb * 70));
+          b = Math.floor(lum * (160 + pb * 80) + 10);
+        } else {
+          r = Math.floor(lum * 14);
+          g = Math.floor(lum * 8);
+          b = Math.floor(lum * 80 + 8);
+        }
+
+        // coherence overlay — subtle teal tint
+        if (ci > 0.4) {
+          const ct = (ci - 0.4) / 0.6;
+          g = Math.min(255, g + Math.floor(ct * 40));
+          b = Math.min(255, b + Math.floor(ct * 30));
+        }
+      }
+
+      const p4 = i * 4;
+      px[p4]   = Math.min(255, r);
+      px[p4+1] = Math.min(255, g);
+      px[p4+2] = Math.min(255, b);
+      px[p4+3] = 255;
+    }
+  }
+
+  // upload to offscreen, scale to display
+  octx.putImageData(img, 0, 0);
+  ctx.drawImage(off, 0, 0, FW, FH);
+
+  // ── VIOLATION RINGS — screen space ──
+  for (const v of violations) {
+    const alpha = Math.max(0, 1 - v.r / v.maxR) * 0.7;
+    const sx = (v.gx / GW) * FW;
+    const sy = (v.gy / GH) * FH;
+    const sr = (v.r  / GW) * FW;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,60,10,${alpha})`;
+    ctx.lineWidth   = (1 - v.r / v.maxR) * 2.5 + 0.2;
+    ctx.stroke();
+
+    // inner flash for fresh violations
+    if (v.r < 5) {
+      const g2 = ctx.createRadialGradient(sx, sy, 0, sx, sy, 8 * FW/GW);
+      g2.addColorStop(0, `rgba(255,200,100,${alpha * 0.8})`);
+      g2.addColorStop(1, 'rgba(255,60,10,0)');
+      ctx.beginPath();
+      ctx.arc(sx, sy, 8 * FW/GW, 0, Math.PI*2);
+      ctx.fillStyle = g2;
+      ctx.fill();
+    }
+  }
+
+  // ── TOPOLOGY GLYPHS — persistent regions ──
+  // Instead of node objects, scan for persistent cells and draw halos
+  // Sample every 4th cell to keep it fast
+  for (let y = 2; y < GH-2; y += 3) {
+    for (let x = 2; x < GW-2; x += 3) {
+      const i = y * GW + x;
+      const per = persist[i];
+      if (per < 180) continue;
+
+      const sx  = (x / GW) * FW;
+      const sy  = (y / GH) * FH;
+      const str = (per - 180) / 75.0;  // 0..1
+      const pulse = 0.5 + 0.5 * Math.sin(frame * 0.03 + x * 0.4 + y * 0.3);
+      const radius = (2.5 + pulse * 2) * (FW / 900);
+
+      // glow
+      const gr = ctx.createRadialGradient(sx, sy, 0, sx, sy, radius * 5);
+      gr.addColorStop(0, `rgba(30,255,100,${str * 0.28})`);
+      gr.addColorStop(1, 'rgba(30,255,100,0)');
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius * 5, 0, Math.PI * 2);
+      ctx.fillStyle = gr;
+      ctx.fill();
+
+      // core
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(50,255,120,${str * 0.9})`;
+      ctx.fill();
+    }
+  }
+
+  // HUD stats
+  const np = N * (GH-2) / GH;
+  document.getElementById('st-nodes').textContent = cohRegions;
+  document.getElementById('st-maxp').textContent  = maxP.toFixed(3);
+  document.getElementById('st-gamma').textContent = (sumGamma / np).toFixed(4);
+  document.getElementById('st-viol').textContent  = totalViol;
+  document.getElementById('st-z').textContent     = (sumZ / np).toFixed(3);
+  document.getElementById('st-frame').textContent = frame;
+}
+
+// ── INPUT ─────────────────────────────────────────────────────────────────────
+function inject(cx, cy, amp) {
+  const gx = Math.floor((cx / FW) * GW);
+  const gy = Math.floor((cy / FH) * GH);
+  const R  = 7;
+  for (let dy = -R; dy <= R; dy++) {
+    for (let dx = -R; dx <= R; dx++) {
+      const d = Math.sqrt(dx*dx + dy*dy);
+      if (d <= R) {
+        const ii = idx(gx+dx, gy+dy);
+        const a  = (1 - d/R) * (amp ?? 1.5);
+        P[ii]     += a;
+        Pprev[ii] += a * 0.7;
+      }
+    }
+  }
+}
+
+const fc = canvas;
+fc.addEventListener('mousedown', e => inject(e.clientX, e.clientY));
+fc.addEventListener('mousemove', e => { if (e.buttons > 0) inject(e.clientX, e.clientY, 0.6); });
+fc.addEventListener('touchstart', e => { inject(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); }, { passive:false });
+fc.addEventListener('touchmove',  e => { inject(e.touches[0].clientX, e.touches[0].clientY, 0.6); e.preventDefault(); }, { passive:false });
+
+// ── LOOP ──────────────────────────────────────────────────────────────────────
+let lastStatFrame = 0;
+function loop() {
+  step();
+  step();
+  step();  // 3 steps per rAF for richer dynamics at low c
+
+  if (frame % 2 === 0) render();  // render every other step batch
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
