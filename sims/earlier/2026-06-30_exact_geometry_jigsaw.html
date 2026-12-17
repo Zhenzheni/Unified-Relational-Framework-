@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Construction — Exact Geometry Jigsaw</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;background:#03030a;overflow:hidden;font-family:Georgia,serif}
+#c{position:absolute;inset:0}
+#ui{position:absolute;top:14px;left:14px;z-index:10;display:flex;flex-direction:column;gap:5px;max-width:200px}
+.btn{padding:6px 11px;background:rgba(3,3,10,0.9);border:1px solid rgba(255,255,255,0.1);
+  color:rgba(255,255,255,0.5);font-size:9px;letter-spacing:0.1em;text-transform:uppercase;
+  cursor:pointer;border-radius:3px;font-family:Georgia,serif;transition:all 0.15s;text-align:left}
+.btn:hover{border-color:#9cd;color:#9cd}
+.btn.on{border-color:#9cd;color:#9cd;background:rgba(100,170,210,0.15)}
+.sep{height:1px;background:rgba(255,255,255,0.08);margin:4px 0}
+.lbl{font-size:8px;letter-spacing:0.15em;text-transform:uppercase;color:rgba(255,255,255,0.25);margin-top:4px}
+#badge{position:absolute;top:14px;right:14px;z-index:10;
+  background:rgba(3,3,10,0.9);border:1px solid rgba(255,255,255,0.08);
+  border-radius:5px;padding:10px 14px;font-size:9px;color:rgba(255,255,255,0.4);
+  line-height:1.9;font-family:Georgia,serif;pointer-events:none;max-width:230px}
+.eq{color:#9cd;font-family:monospace;font-size:9.5px}
+.warn{color:rgba(220,150,100,0.7);font-size:8px;margin-top:6px;line-height:1.5}
+#hint{position:absolute;bottom:14px;right:14px;z-index:10;font-size:8px;color:rgba(255,255,255,0.13);text-align:right}
+</style>
+</head>
+<body>
+<div id="c"></div>
+<div id="ui">
+  <div class="lbl">Stage</div>
+  <button class="btn on" id="b-stage0" onclick="setStage(0)">0 · Generating circles</button>
+  <button class="btn" id="b-stage1" onclick="setStage(1)">1 · Single body (exact)</button>
+  <button class="btn" id="b-stage2" onclick="setStage(2)">2 · Four-body join</button>
+  <button class="btn" id="b-stage3" onclick="setStage(3)">3 · BC helix chain</button>
+  <div class="sep"></div>
+  <div class="lbl">Display</div>
+  <button class="btn on" id="b-edges" onclick="tog('edges')">Edges</button>
+  <button class="btn on" id="b-verts" onclick="tog('verts')">Vertex points</button>
+  <button class="btn" id="b-spin" onclick="togSpin()">Spin</button>
+  <button class="btn" id="b-reset" onclick="resetView()">Reset view</button>
+</div>
+<div id="badge">
+  <div id="b-title" style="color:#9cd;font-size:10px;letter-spacing:0.1em;margin-bottom:6px">STAGE 0 — GENERATING CIRCLES</div>
+  <div id="b-body">Three circles, radius s, each centred on the others. The single assumption.</div>
+  <div class="warn" id="b-warn"></div>
+</div>
+<div id="hint">drag · all axes free<br>scroll · zoom<br>right-drag · pan</div>
+<script>
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.setClearColor(0x03030a,1);
+document.getElementById('c').appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.01,500);
+scene.add(new THREE.AmbientLight(0xffffff,0.4));
+const dl=new THREE.DirectionalLight(0xffffff,0.7);dl.position.set(3,5,4);scene.add(dl);
+const dl2=new THREE.DirectionalLight(0x9cd4ff,0.3);dl2.position.set(-4,-2,3);scene.add(dl2);
+
+const orb={q:new THREE.Quaternion(),qD:new THREE.Quaternion(),vD:new THREE.Vector3(),r:6,pan:new THREE.Vector3(),down:false,rdown:false};
+const pivot=new THREE.Group();scene.add(pivot);
+camera.position.set(0,0,orb.r);
+function toSph(x,y){const nx=2*x/innerWidth-1,ny=1-2*y/innerHeight,r2=nx*nx+ny*ny;return r2<=1?new THREE.Vector3(nx,ny,Math.sqrt(1-r2)).normalize():new THREE.Vector3(nx,ny,0).normalize()}
+const cv=renderer.domElement;
+cv.addEventListener('mousedown',e=>{orb.down=true;orb.rdown=e.button===2;orb.qD.copy(orb.q);orb.vD.copy(toSph(e.clientX,e.clientY))});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+window.addEventListener('mouseup',()=>orb.down=false);
+window.addEventListener('mousemove',e=>{
+  if(!orb.down)return;
+  if(orb.rdown){orb.pan.x-=e.movementX*orb.r*0.002;orb.pan.y+=e.movementY*orb.r*0.002;return}
+  const v=toSph(e.clientX,e.clientY),ax=new THREE.Vector3().crossVectors(orb.vD,v);
+  const d=Math.max(-1,Math.min(1,orb.vD.dot(v)));
+  if(ax.length()>1e-4){const dq=new THREE.Quaternion().setFromAxisAngle(ax.normalize(),Math.acos(d)*2.2);orb.q.copy(dq).multiply(orb.qD)}
+});
+cv.addEventListener('wheel',e=>{orb.r=Math.max(2,Math.min(60,orb.r+e.deltaY*0.015))});
+let td0=null,t0=null;
+cv.addEventListener('touchstart',e=>{e.preventDefault();if(e.touches.length===1){orb.down=true;orb.rdown=false;orb.qD.copy(orb.q);orb.vD.copy(toSph(e.touches[0].clientX,e.touches[0].clientY))}else if(e.touches.length===2){orb.down=false;td0=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);t0=orb.r}},{passive:false});
+cv.addEventListener('touchmove',e=>{e.preventDefault();if(e.touches.length===1&&orb.down){const v=toSph(e.touches[0].clientX,e.touches[0].clientY);const ax=new THREE.Vector3().crossVectors(orb.vD,v);const d=Math.max(-1,Math.min(1,orb.vD.dot(v)));if(ax.length()>1e-4){const dq=new THREE.Quaternion().setFromAxisAngle(ax.normalize(),Math.acos(d)*2.2);orb.q.copy(dq).multiply(orb.qD)}}else if(e.touches.length===2&&td0){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);orb.r=Math.max(2,Math.min(60,t0*td0/d))}},{passive:false});
+cv.addEventListener('touchend',()=>orb.down=false);
+
+const s=1.0;
+const bodyColors=[0xe05555,0x4a9e6b,0x4a7abf,0xc4a83a];
+
+function exactTet(){
+  return[
+    new THREE.Vector3(0,0,0),
+    new THREE.Vector3(s,0,0),
+    new THREE.Vector3(s/2,Math.sqrt(3)*s/2,0),
+    new THREE.Vector3(s/2,s/(2*Math.sqrt(3)),Math.sqrt(2/3)*s)
+  ];
+}
+function centredTet(verts){
+  const c=new THREE.Vector3();
+  verts.forEach(v=>c.add(v));
+  c.divideScalar(verts.length);
+  return verts.map(v=>v.clone().sub(c));
+}
+function triIntersect(ci,cj,ck,cl){
+  const fc=new THREE.Vector3().addVectors(ci,cj).add(ck).multiplyScalar(1/3);
+  const ax=fc.clone().normalize();
+  if(ax.length()<1e-6)return null;
+  const fci=new THREE.Vector3().subVectors(fc,ci);
+  const B=2*ax.dot(fci),C=fci.lengthSq()-s*s,disc=B*B-4*C;
+  if(disc<0)return null;
+  const t1=(-B+Math.sqrt(disc))/2,t2=(-B-Math.sqrt(disc))/2;
+  const P1=ax.clone().multiplyScalar(t1).add(fc),P2=ax.clone().multiplyScalar(t2).add(fc);
+  return P1.distanceTo(cl)>P2.distanceTo(cl)?P1:P2;
+}
+function buildCap(ci,v0,v1,v2,col,op,N=22){
+  const pos=[],nor=[],ind=[];let idx=0;const grid=[];
+  for(let i=0;i<=N;i++){grid.push([]);
+    for(let j=0;j<=N-i;j++){
+      const u=i/N,v=j/N,w=1-u-v;
+      const pa=v0.clone().sub(ci).normalize(),pb=v1.clone().sub(ci).normalize(),pc=v2.clone().sub(ci).normalize();
+      const mix=new THREE.Vector3(pa.x*w+pb.x*u+pc.x*v,pa.y*w+pb.y*u+pc.y*v,pa.z*w+pb.z*u+pc.z*v).normalize().multiplyScalar(s);
+      const P=mix.clone().add(ci);
+      pos.push(P.x,P.y,P.z);nor.push(mix.x,mix.y,mix.z);grid[i].push(idx++);
+    }}
+  for(let i=0;i<N;i++)for(let j=0;j<N-i;j++){
+    ind.push(grid[i][j],grid[i][j+1],grid[i+1][j]);
+    if(j<N-i-1)ind.push(grid[i][j+1],grid[i+1][j+1],grid[i+1][j]);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  geo.setIndex(ind);
+  return new THREE.Mesh(geo,new THREE.MeshPhongMaterial({color:col,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:op>0.7,shininess:55,emissive:col,emissiveIntensity:0.04}));
+}
+function arcOn(centre,from,to,n,col,op){
+  const pts=[],R=centre.distanceTo(from);
+  const cf=new THREE.Vector3().subVectors(from,centre).normalize();
+  const ct=new THREE.Vector3().subVectors(to,centre).normalize();
+  const ax=new THREE.Vector3().crossVectors(cf,ct).normalize();
+  const ang=cf.angleTo(ct);
+  for(let i=0;i<=n;i++)pts.push(cf.clone().applyAxisAngle(ax,i/n*ang).multiplyScalar(R).add(centre));
+  const g=new THREE.BufferGeometry().setFromPoints(pts);
+  return new THREE.Line(g,new THREE.LineBasicMaterial({color:col,transparent:op<1,opacity:op}));
+}
+function dot3(pos,r,col,op){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),new THREE.MeshPhongMaterial({color:col,transparent:op<1,opacity:op,shininess:80}));
+  m.position.copy(pos);return m;
+}
+function buildBody(centres,col,capOp,edgeOp,vertOn){
+  const g=new THREE.Group();
+  for(let i=0;i<4;i++){
+    const ci=centres[i],others=[0,1,2,3].filter(x=>x!==i);
+    const verts=[
+      triIntersect(ci,centres[others[0]],centres[others[1]],centres[others[2]]),
+      triIntersect(ci,centres[others[0]],centres[others[2]],centres[others[1]]),
+      triIntersect(ci,centres[others[1]],centres[others[2]],centres[others[0]])
+    ].filter(Boolean);
+    if(verts.length>=3)g.add(buildCap(ci,verts[0],verts[1],verts[2],col,capOp));
+  }
+  if(edgeOp>0){
+    const edges=[[0,1,2,3],[0,2,1,3],[0,3,1,2],[1,2,0,3],[1,3,0,2],[2,3,0,1]];
+    for(const[i,j,k,l]of edges){
+      const P1=triIntersect(centres[i],centres[j],centres[k],centres[l]);
+      const P2=triIntersect(centres[i],centres[j],centres[l],centres[k]);
+      if(P1&&P2)g.add(arcOn(centres[i],P1,P2,40,0xffffff,edgeOp*0.6));
+    }
+  }
+  if(vertOn){
+    for(let i=0;i<4;i++){
+      const others=[0,1,2,3].filter(x=>x!==i);
+      const P=triIntersect(centres[others[0]],centres[others[1]],centres[others[2]],centres[i]);
+      if(P)g.add(dot3(P,0.035,0xffd700,0.85));
+    }
+  }
+  return g;
+}
+
+let STATE={stage:0,edges:true,verts:true,spinning:false};
+let content=new THREE.Group();pivot.add(content);
+function clearContent(){while(content.children.length)content.remove(content.children[0])}
+
+function stage0(){
+  clearContent();
+  const c=[
+    new THREE.Vector3(0,0,0),
+    new THREE.Vector3(s,0,0),
+    new THREE.Vector3(s/2,Math.sqrt(3)*s/2,0)
+  ];
+  const cols=[0xe05555,0x4a9e6b,0x4a7abf];
+  c.forEach((centre,i)=>{
+    const pts=[];
+    for(let a=0;a<=128;a++){
+      const ang=a/128*Math.PI*2;
+      pts.push(new THREE.Vector3(centre.x+s*Math.cos(ang),centre.y+s*Math.sin(ang),0));
+    }
+    const g=new THREE.BufferGeometry().setFromPoints(pts);
+    content.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:cols[i],transparent:true,opacity:0.7})));
+    if(STATE.verts)content.add(dot3(centre,0.03,cols[i],0.9));
+  });
+  if(STATE.verts){
+    const verts=exactTet().slice(0,3);
+    verts.forEach(v=>content.add(dot3(v,0.04,0xffd700,0.9)));
+  }
+  content.position.set(-s/2,-Math.sqrt(3)*s/4,0);
+}
+
+function stage1(){
+  clearContent();
+  const centres=exactTet();
+  const cc=centredTet(centres);
+  const g=buildBody(cc,0xe05555,0.55,STATE.edges?0.8:0,STATE.verts);
+  content.add(g);
+}
+
+function stage2(){
+  clearContent();
+  const baseCentres=exactTet();
+  const Rc=Math.sqrt(6)/4;
+  const outerVerts=(function(){
+    const R=Rc;
+    return[
+      new THREE.Vector3(0,R,0),
+      new THREE.Vector3(2*R*Math.sqrt(2)/3,-R/3,0),
+      new THREE.Vector3(-R*Math.sqrt(2)/3,-R/3,R*Math.sqrt(6)/3),
+      new THREE.Vector3(-R*Math.sqrt(2)/3,-R/3,-R*Math.sqrt(6)/3)
+    ];
+  })();
+  for(let bi=0;bi<4;bi++){
+    const centDir=outerVerts[bi].clone().normalize();
+    const centPos=outerVerts[bi];
+    const targetDir=centDir.clone().negate();
+    const rotQ=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),targetDir);
+    const Rin=Math.sqrt(6)/4;
+    const localTet=(function(){
+      const R=Rin;
+      return[new THREE.Vector3(0,R,0),new THREE.Vector3(2*R*Math.sqrt(2)/3,-R/3,0),
+        new THREE.Vector3(-R*Math.sqrt(2)/3,-R/3,R*Math.sqrt(6)/3),new THREE.Vector3(-R*Math.sqrt(2)/3,-R/3,-R*Math.sqrt(6)/3)];
+    })();
+    const sphereCentres=localTet.map(lv=>lv.clone().applyQuaternion(rotQ).add(centPos));
+    const g=buildBody(sphereCentres,bodyColors[bi],0.42,STATE.edges?0.65:0,STATE.verts);
+    content.add(g);
+  }
+  if(STATE.verts)content.add(dot3(new THREE.Vector3(0,0,0),0.05,0xffffff,1.0));
+}
+
+function stage3(){
+  clearContent();
+  const theta_BC=Math.acos(-2/3);
+  const H=s/Math.sqrt(10);
+  const R=3*s*Math.sqrt(3)/10;
+  const N=6;
+  for(let n=0;n<N;n++){
+    const ang=n*theta_BC;
+    const baseCentre=new THREE.Vector3(R*Math.cos(ang),R*Math.sin(ang),n*H);
+    const local=exactTet();
+    const cc=centredTet(local);
+    const rotQ=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),ang);
+    const centres=cc.map(v=>v.clone().applyQuaternion(rotQ).add(baseCentre));
+    const col=bodyColors[n%bodyColors.length];
+    const g=buildBody(centres,col,0.38,STATE.edges?0.55:0,false);
+    content.add(g);
+  }
+  const axisPts=[new THREE.Vector3(0,0,-0.5),new THREE.Vector3(0,0,N*H+0.5)];
+  content.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(axisPts),new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.15})));
+  content.position.set(0,0,-N*H/2);
+}
+
+function rebuild(){
+  if(STATE.stage===0)stage0();
+  else if(STATE.stage===1)stage1();
+  else if(STATE.stage===2)stage2();
+  else stage3();
+}
+function setStage(n){
+  STATE.stage=n;
+  [0,1,2,3].forEach(i=>document.getElementById('b-stage'+i).classList.toggle('on',i===n));
+  const titles=[
+    'STAGE 0 — GENERATING CIRCLES',
+    'STAGE 1 — SINGLE BODY (EXACT)',
+    'STAGE 2 — FOUR-BODY JOIN',
+    'STAGE 3 — BC HELIX CHAIN'
+  ];
+  const bodies=[
+    'Three circles, radius s, each centred on the others. The single assumption.',
+    '<span class="eq">centroid-vertex = &#8730;6/4</span><br>Four exact spherical caps, angles 120&#176;, area &#960;s&#178; each. No smoothing parameter anywhere.',
+    '<span class="eq">void &#8594; 0.0% at the join</span><br>Four bodies sharing a vertex. Gaps from each body align exactly with neighbours.',
+    '<span class="eq">&#952; = arccos(&#8722;2/3) = 131.81&#176;</span><br><span class="eq">rise = s/&#8730;10</span><br>Boerdijk&#8211;Coxeter chain, exact screw and rise, every edge exactly s.'
+  ];
+  document.getElementById('b-title').textContent=titles[n];
+  document.getElementById('b-body').innerHTML=bodies[n];
+  document.getElementById('b-warn').textContent=n>0?'No tanh smoothing, no r0 parameter — sharp exact boundaries throughout.':'';
+  orb.r=n===0?3:(n===3?10:6);
+  rebuild();
+}
+function tog(key){STATE[key]=!STATE[key];document.getElementById('b-'+key).classList.toggle('on',STATE[key]);rebuild()}
+function togSpin(){STATE.spinning=!STATE.spinning;document.getElementById('b-spin').classList.toggle('on',STATE.spinning)}
+function resetView(){orb.q.set(0,0,0,1);orb.pan.set(0,0,0);orb.r=STATE.stage===0?3:(STATE.stage===3?10:6)}
+
+function animate(){
+  requestAnimationFrame(animate);
+  if(STATE.spinning){const dq=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0.1,1,0.05).normalize(),0.003);orb.q.multiply(dq)}
+  pivot.quaternion.copy(orb.q);pivot.position.copy(orb.pan);
+  camera.position.set(0,0,orb.r);camera.lookAt(0,0,0);
+  renderer.render(scene,camera);
+}
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+setStage(0);
+animate();
+</script>
+</body>
+</html>

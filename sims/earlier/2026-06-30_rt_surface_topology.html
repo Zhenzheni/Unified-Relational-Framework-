@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RT Surface — Sphere Topology</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;background:#03030a;color:#e0ddd4;font-family:Georgia,serif;overflow:hidden}
+#c{position:absolute;inset:0}
+
+#ui{
+  position:absolute;top:0;left:0;width:248px;height:100%;
+  background:rgba(3,3,10,0.95);border-right:1px solid rgba(255,255,255,0.07);
+  display:flex;flex-direction:column;overflow-y:auto;z-index:20;
+  backdrop-filter:blur(12px);
+  transform:translateX(0);transition:transform 0.25s cubic-bezier(.4,0,.2,1);
+}
+#ui.hidden{transform:translateX(-248px)}
+#tab{position:absolute;top:50%;left:0;z-index:21;transform:translateY(-50%);transition:left 0.25s cubic-bezier(.4,0,.2,1)}
+#tab.open{left:248px}
+#tab-btn{
+  width:15px;height:52px;background:rgba(3,3,10,0.9);
+  border:1px solid rgba(255,255,255,0.1);border-left:none;
+  border-radius:0 4px 4px 0;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  color:rgba(255,255,255,0.3);font-size:9px;transition:color 0.15s
+}
+#tab-btn:hover{color:#9cd;background:rgba(100,170,210,0.15)}
+
+#ui h1{font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#9cd;padding:14px 14px 7px;border-bottom:1px solid rgba(255,255,255,0.06);font-weight:normal}
+#ui h2{font-size:8px;letter-spacing:0.2em;text-transform:uppercase;color:rgba(255,255,255,0.22);padding:8px 14px 3px;font-weight:normal}
+.sec{border-bottom:1px solid rgba(255,255,255,0.05);padding-bottom:3px}
+.cr{display:flex;align-items:center;padding:3px 14px;gap:5px}
+.cr label{font-size:9px;color:rgba(255,255,255,0.38);min-width:105px}
+.cr input[type=range]{flex:1;-webkit-appearance:none;height:2px;background:rgba(255,255,255,0.1);border-radius:1px;outline:none;cursor:pointer}
+.cr input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;border-radius:50%;background:#9cd;cursor:pointer}
+.cr .v{font-size:9px;color:#9cd;min-width:34px;text-align:right;font-family:monospace}
+.tr{display:flex;align-items:center;justify-content:space-between;padding:3px 14px}
+.tr label{font-size:9px;color:rgba(255,255,255,0.38)}
+.tog{position:relative;width:26px;height:14px;flex-shrink:0}
+.tog input{opacity:0;width:0;height:0;position:absolute}
+.tt{position:absolute;inset:0;background:rgba(255,255,255,0.1);border-radius:7px;cursor:pointer;transition:background 0.2s}
+.tog input:checked+.tt{background:#9cd}
+.tt::after{content:'';position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;transition:transform 0.2s}
+.tog input:checked+.tt::after{transform:translateX(12px)}
+
+/* Mode tabs */
+#modes{display:flex;border-bottom:1px solid rgba(255,255,255,0.07);margin:0}
+.mode-btn{flex:1;padding:8px 0;font-size:9px;letter-spacing:0.12em;text-transform:uppercase;
+  color:rgba(255,255,255,0.3);background:none;border:none;cursor:pointer;
+  border-bottom:2px solid transparent;transition:all 0.15s;font-family:Georgia,serif}
+.mode-btn.active{color:#9cd;border-bottom-color:#9cd}
+
+#btns{padding:10px 14px;display:flex;flex-direction:column;gap:5px;margin-top:auto}
+.btn{width:100%;padding:7px 0;border-radius:4px;border:1px solid rgba(255,255,255,0.1);
+  background:rgba(255,255,255,0.02);color:rgba(255,255,255,0.55);
+  font-size:9px;letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;
+  transition:all 0.15s;font-family:Georgia,serif}
+.btn:hover{background:rgba(100,170,210,0.14);border-color:#9cd;color:#fff}
+.btn.on{background:rgba(100,170,210,0.2);border-color:#9cd;color:#9cd}
+
+#badge{
+  position:absolute;top:14px;right:14px;z-index:10;
+  background:rgba(3,3,10,0.88);border:1px solid rgba(255,255,255,0.08);
+  border-radius:6px;padding:10px 14px;font-size:9px;
+  color:rgba(255,255,255,0.4);line-height:2.0;pointer-events:none;
+  backdrop-filter:blur(8px)
+}
+.eq{color:#9cd;font-family:monospace;font-size:10px}
+.res{color:rgba(180,220,120,0.75);font-size:8px}
+#hint{position:absolute;bottom:14px;right:14px;z-index:10;font-size:8px;color:rgba(255,255,255,0.12);text-align:right;pointer-events:none;line-height:2}
+</style>
+</head>
+<body>
+<div id="c"></div>
+
+<div id="tab" class="open">
+  <button id="tab-btn" onclick="togglePanel()">◀</button>
+</div>
+
+<div id="ui">
+  <h1>RT Surface Topology</h1>
+
+  <div id="modes">
+    <button class="mode-btn active" id="m-closed" onclick="setMode('closed')">Closed Surface</button>
+    <button class="mode-btn" id="m-assembly" onclick="setMode('assembly')">Four-Body</button>
+  </div>
+
+  <div class="sec" id="sec-closed">
+    <h2>Surface</h2>
+    <div class="tr"><label>Cap faces</label><label class="tog"><input type="checkbox" id="t-caps" checked><span class="tt"></span></label></div>
+    <div class="tr"><label>Edge arcs</label><label class="tog"><input type="checkbox" id="t-edges" checked><span class="tt"></span></label></div>
+    <div class="tr"><label>Vertex points</label><label class="tog"><input type="checkbox" id="t-verts" checked><span class="tt"></span></label></div>
+    <div class="tr"><label>Gap highlight</label><label class="tog"><input type="checkbox" id="t-gaps" checked><span class="tt"></span></label></div>
+    <div class="tr"><label>Wireframe</label><label class="tog"><input type="checkbox" id="t-wire"><span class="tt"></span></label></div>
+    <div class="cr"><label>Cap opacity</label><input type="range" id="s-cop" min="0" max="100" step="1" value="75"><span class="v" id="v-cop">75%</span></div>
+  </div>
+
+  <div class="sec" id="sec-assembly" style="display:none">
+    <h2>Bodies</h2>
+    <div class="tr"><label>Body A</label><label class="tog"><input type="checkbox" id="t-ba" checked><span class="tt"></span></label></div>
+    <div class="tr"><label>Body B</label><label class="tog"><input type="checkbox" id="t-bb" checked><span class="tt"></span></label></div>
+    <div class="tr"><label>Body C</label><label class="tog"><input type="checkbox" id="t-bc" checked><span class="tt"></span></label></div>
+    <div class="tr"><label>Body D</label><label class="tog"><input type="checkbox" id="t-bd" checked><span class="tt"></span></label></div>
+    <div class="cr"><label>Cap opacity</label><input type="range" id="s-aop" min="0" max="100" step="1" value="55"><span class="v" id="v-aop">55%</span></div>
+    <div class="cr"><label>Edge opacity</label><input type="range" id="s-eop" min="0" max="100" step="1" value="80"><span class="v" id="v-eop">80%</span></div>
+  </div>
+
+  <div class="sec">
+    <h2>Common</h2>
+    <div class="tr"><label>Dihedral markers</label><label class="tog"><input type="checkbox" id="t-dih"><span class="tt"></span></label></div>
+    <div class="tr"><label>Centroid axes</label><label class="tog"><input type="checkbox" id="t-cax" checked><span class="tt"></span></label></div>
+  </div>
+
+  <div id="btns">
+    <button class="btn" id="btn-spin">↻ Slow spin</button>
+    <button class="btn" id="btn-reset">⊙ Reset view</button>
+  </div>
+</div>
+
+<div id="badge">
+  <div id="b-title" class="eq">Closed RT Surface</div>
+  <div><span class="eq">4 caps · sphere topology</span></div>
+  <div><span class="eq">angles = 120° · area = 4πs²</span></div>
+  <div><span class="eq">dihedral = 120°</span> at each edge</div>
+  <div class="res" id="b-sub">spherical equilateral triangles</div>
+</div>
+
+<div id="hint">drag · all axes<br>scroll · zoom<br>right-drag · pan</div>
+
+<script>
+// ── Renderer ───────────────────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.setClearColor(0x03030a,1);
+document.getElementById('c').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42,innerWidth/innerHeight,0.01,200);
+scene.add(new THREE.AmbientLight(0xffffff,0.4));
+const dl1=new THREE.DirectionalLight(0xffffff,0.7);dl1.position.set(3,5,4);scene.add(dl1);
+const dl2=new THREE.DirectionalLight(0x9cd4ff,0.25);dl2.position.set(-4,-2,3);scene.add(dl2);
+
+// ── Trackball ──────────────────────────────────────────────────────────────
+const orb={q:new THREE.Quaternion(),qD:new THREE.Quaternion(),vD:new THREE.Vector3(),r:6,pan:new THREE.Vector3(),down:false,rdown:false};
+const pivot=new THREE.Group(); scene.add(pivot);
+camera.position.set(0,0,orb.r);
+
+function toSphere(x,y){
+  const nx=(2*x/innerWidth-1),ny=(1-2*y/innerHeight),r2=nx*nx+ny*ny;
+  return r2<=1?new THREE.Vector3(nx,ny,Math.sqrt(1-r2)).normalize():new THREE.Vector3(nx,ny,0).normalize();
+}
+const cvs=renderer.domElement;
+cvs.addEventListener('mousedown',e=>{orb.down=true;orb.rdown=e.button===2;orb.qD.copy(orb.q);orb.vD.copy(toSphere(e.clientX,e.clientY))});
+cvs.addEventListener('contextmenu',e=>e.preventDefault());
+window.addEventListener('mouseup',()=>orb.down=false);
+window.addEventListener('mousemove',e=>{
+  if(!orb.down)return;
+  if(orb.rdown){
+    const dx=(e.movementX)*orb.r*0.002,dy=(e.movementY)*orb.r*0.002;
+    orb.pan.x-=dx;orb.pan.y+=dy;
+  }else{
+    const vN=toSphere(e.clientX,e.clientY);
+    const ax=new THREE.Vector3().crossVectors(orb.vD,vN);
+    const dot=Math.max(-1,Math.min(1,orb.vD.dot(vN)));
+    if(ax.length()>1e-4){const dq=new THREE.Quaternion().setFromAxisAngle(ax.normalize(),Math.acos(dot)*2.2);orb.q.copy(dq).multiply(orb.qD)}
+  }
+});
+cvs.addEventListener('wheel',e=>{orb.r=Math.max(2,Math.min(40,orb.r+e.deltaY*0.012))});
+
+// Touch
+let t0=null,td0=null;
+cvs.addEventListener('touchstart',e=>{e.preventDefault();if(e.touches.length===1){orb.down=true;orb.rdown=false;orb.qD.copy(orb.q);orb.vD.copy(toSphere(e.touches[0].clientX,e.touches[0].clientY))}else if(e.touches.length===2){orb.down=false;td0=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);t0=orb.r}},{passive:false});
+cvs.addEventListener('touchmove',e=>{e.preventDefault();if(e.touches.length===1&&orb.down){const vN=toSphere(e.touches[0].clientX,e.touches[0].clientY);const ax=new THREE.Vector3().crossVectors(orb.vD,vN);const dot=Math.max(-1,Math.min(1,orb.vD.dot(vN)));if(ax.length()>1e-4){const dq=new THREE.Quaternion().setFromAxisAngle(ax.normalize(),Math.acos(dot)*2.2);orb.q.copy(dq).multiply(orb.qD)}}else if(e.touches.length===2&&td0){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);orb.r=Math.max(2,Math.min(40,t0*td0/d))}},{passive:false});
+cvs.addEventListener('touchend',()=>orb.down=false);
+
+// ── Geometry helpers ───────────────────────────────────────────────────────
+const PI=Math.PI;
+const s=1.0;
+const Rc=Math.sqrt(6)/4; // tet circumradius = sphere centre distance from centroid
+
+// Tet vertices (sphere centres)
+function tetVerts(R){
+  return[
+    new THREE.Vector3(0,R,0),
+    new THREE.Vector3(2*R*Math.sqrt(2)/3,-R/3,0),
+    new THREE.Vector3(-R*Math.sqrt(2)/3,-R/3,R*Math.sqrt(6)/3),
+    new THREE.Vector3(-R*Math.sqrt(2)/3,-R/3,-R*Math.sqrt(6)/3)
+  ];
+}
+const centres=tetVerts(Rc);
+const bodyColors=[0xe05555,0x4a9e6b,0x4a7abf,0xc4a83a];
+
+// Helper: arc on a sphere
+function arcOnSphere(centre,from,to,nSeg,col,op){
+  const pts=[];
+  const R=centre.distanceTo(from);
+  const cf=new THREE.Vector3().subVectors(from,centre).normalize();
+  const ct=new THREE.Vector3().subVectors(to,centre).normalize();
+  const ax=new THREE.Vector3().crossVectors(cf,ct).normalize();
+  const ang=cf.angleTo(ct);
+  for(let i=0;i<=nSeg;i++){
+    const a=i/nSeg*ang;
+    pts.push(cf.clone().applyAxisAngle(ax,a).multiplyScalar(R).add(centre));
+  }
+  const g=new THREE.BufferGeometry().setFromPoints(pts);
+  return new THREE.Line(g,new THREE.LineBasicMaterial({color:col,transparent:op<1,opacity:op}));
+}
+
+function dot3(pos,r,col,op){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),
+    new THREE.MeshPhongMaterial({color:col,transparent:op<1,opacity:op,shininess:80}));
+  m.position.copy(pos);return m;
+}
+
+// ── CAP GEOMETRY ──────────────────────────────────────────────────────────
+// Each cap: part of sphere of radius s centred at c_i,
+// bounded by 3 arcs (where condition |x-c_j|<=s is satisfied for all j≠i).
+// The cap boundary: intersection circles with adjacent spheres.
+// Boundary arc between cap_i and cap_j: arc ON sphere_i from P_ij to P_ik
+// where P_ij is the triple intersection point (on spheres i,j,k).
+
+// Triple intersection of spheres i,j,k (the cap vertex):
+// Point equidistant at distance s from c_i, c_j, c_k.
+// Two solutions; we want the one OUTSIDE the body (farther from c_l, the fourth centre).
+function tripleIntersect(ci,cj,ck,cl){
+  // Find point P: |P-ci|=|P-cj|=|P-ck|=s
+  // By symmetry, P lies on the axis through centroid of ci,cj,ck, perpendicular to the face.
+  const face_cent=new THREE.Vector3().addVectors(ci,cj).add(ck).multiplyScalar(1/3);
+  const axis=face_cent.clone().normalize(); // points outward from body centre
+  // P = face_cent + t*axis
+  // |face_cent + t*axis - ci|^2 = s^2
+  const fc_ci=new THREE.Vector3().subVectors(face_cent,ci);
+  const A=1;
+  const B=2*axis.dot(fc_ci);
+  const C=fc_ci.lengthSq()-s*s;
+  const disc=B*B-4*A*C;
+  if(disc<0)return null;
+  const t1=(-B+Math.sqrt(disc))/2;
+  const t2=(-B-Math.sqrt(disc))/2;
+  // Choose the one farther from cl (outside the body)
+  const P1=axis.clone().multiplyScalar(t1).add(face_cent);
+  const P2=axis.clone().multiplyScalar(t2).add(face_cent);
+  const d1=P1.distanceTo(cl),d2=P2.distanceTo(cl);
+  return d1>d2?P1:P2;
+}
+
+// Cap vertices: for cap i, the 3 vertices are tripleIntersect(i,j,k) for each face
+// adjacent to i in the tet.
+function capVertices(ci_idx){
+  const others=[0,1,2,3].filter(x=>x!==ci_idx);
+  const ci=centres[ci_idx];
+  const [j,k,l]=others;
+  // Three cap vertices: one per face of tet adjacent to ci
+  // Face (ci,cj,ck): opposite vertex = cl
+  // Triple intersection of spheres i,j,k = cap vertex opposite to l
+  return[
+    tripleIntersect(ci,centres[j],centres[k],centres[l]),
+    tripleIntersect(ci,centres[j],centres[l],centres[k]),
+    tripleIntersect(ci,centres[k],centres[l],centres[j])
+  ];
+}
+
+// Build a spherical cap mesh (cap i):
+// Tessellate the spherical equilateral triangle on sphere i
+function buildCapMesh(ci_idx,col,opacity,wire){
+  const ci=centres[ci_idx];
+  const verts=capVertices(ci_idx);
+  // verts[0,1,2] are the 3 corners of the cap on sphere i
+  // Parametric surface: barycentric coords on the spherical triangle
+  const N=32; // subdivisions
+  const positions=[];
+  const normals=[];
+  const indices=[];
+  // Map barycentric (u,v,w=1-u-v) to sphere surface
+  // Slerp between the three corners
+  function slerpTri(a,b,c,u,v){
+    const w=1-u-v;
+    // Barycentric point on sphere (geodesic interpolation):
+    // First slerp a→b by u/(u+w), then slerp result→c by v
+    if(u+v<1e-9)return a.clone().normalize().multiplyScalar(s).add(ci);
+    if(u<1e-9)return slerp3(a,c,v).multiplyScalar(s).add(ci);
+    if(v<1e-9)return slerp3(a,b,u/(u+w)).multiplyScalar(s).add(ci);
+    // General: use linear combo then project onto sphere
+    const pa=a.clone().sub(ci).normalize();
+    const pb=b.clone().sub(ci).normalize();
+    const pc=c.clone().sub(ci).normalize();
+    const mix=new THREE.Vector3(
+      pa.x*w+pb.x*u+pc.x*v,
+      pa.y*w+pb.y*u+pc.y*v,
+      pa.z*w+pb.z*u+pc.z*v
+    ).normalize().multiplyScalar(s);
+    return mix.add(ci);
+  }
+  function slerp3(a,b,t){
+    // Slerp from a to b (vectors from ci)
+    const va=a.clone().sub(ci).normalize();
+    const vb=b.clone().sub(ci).normalize();
+    const dot=Math.max(-1,Math.min(1,va.dot(vb)));
+    const theta=Math.acos(dot);
+    if(Math.abs(theta)<1e-6)return a.clone();
+    const sin=Math.sin(theta);
+    return va.clone().multiplyScalar(Math.sin((1-t)*theta)/sin)
+      .addScaledVector(vb,Math.sin(t*theta)/sin)
+      .multiplyScalar(s).add(ci);
+  }
+
+  const v0=verts[0],v1=verts[1],v2=verts[2];
+  let idx=0;
+  const grid=[];
+  for(let i=0;i<=N;i++){
+    grid.push([]);
+    for(let j=0;j<=N-i;j++){
+      const u=i/N, v=j/N;
+      const P=slerpTri(v0,v1,v2,u,v);
+      positions.push(P.x,P.y,P.z);
+      const n=P.clone().sub(ci).normalize();
+      normals.push(n.x,n.y,n.z);
+      grid[i].push(idx++);
+    }
+  }
+  // Triangulate
+  for(let i=0;i<N;i++){
+    for(let j=0;j<N-i;j++){
+      const a=grid[i][j],b=grid[i][j+1],c=grid[i+1][j];
+      indices.push(a,b,c);
+      if(j<N-i-1){
+        const d=grid[i+1][j+1];
+        indices.push(b,d,c);
+      }
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  geo.setIndex(indices);
+  const mat=new THREE.MeshPhongMaterial({
+    color:col,transparent:true,opacity:opacity,
+    side:THREE.DoubleSide,depthWrite:opacity>0.7,
+    shininess:60,emissive:col,emissiveIntensity:0.04
+  });
+  const mesh=new THREE.Mesh(geo,mat);
+  if(wire){
+    const wm=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:col,wireframe:true,transparent:true,opacity:0.15}));
+    const g2=new THREE.Group();g2.add(mesh);g2.add(wm);return g2;
+  }
+  return mesh;
+}
+
+// ── Build edge arcs ────────────────────────────────────────────────────────
+function buildEdges(col,op){
+  const g=new THREE.Group();
+  // 6 edges of tet → 6 shared arcs between adjacent caps
+  // Edge between centres[i] and centres[j]:
+  // The arc lies on BOTH sphere_i and sphere_j simultaneously.
+  // It goes from the triple point (i,j,k) to triple point (i,j,l).
+  const edges=[[0,1,2,3],[0,2,1,3],[0,3,1,2],[1,2,0,3],[1,3,0,2],[2,3,0,1]];
+  for(const [i,j,k,l] of edges){
+    const ci=centres[i],cj=centres[j],ck=centres[k],cl=centres[l];
+    // Arc from triple(i,j,k) to triple(i,j,l)
+    const P1=tripleIntersect(ci,cj,ck,cl);
+    const P2=tripleIntersect(ci,cj,cl,ck);
+    if(P1&&P2){
+      // Arc on sphere_i from P1 to P2
+      g.add(arcOnSphere(ci,P1,P2,64,col,op));
+    }
+  }
+  return g;
+}
+
+// ── STATE ──────────────────────────────────────────────────────────────────
+let MODE='closed';
+let spinning=false;
+let S={
+  showCaps:true,showEdges:true,showVerts:true,showGaps:true,showWire:false,
+  capOp:0.75,
+  showBA:true,showBB:true,showBC:true,showBD:true,
+  aCapOp:0.55,aEdgeOp:0.80,
+  showDih:false,showCax:true
+};
+
+let closedGroup=new THREE.Group();
+let assemblyGroup=new THREE.Group();
+pivot.add(closedGroup);
+pivot.add(assemblyGroup);
+
+function buildClosed(){
+  while(closedGroup.children.length)closedGroup.remove(closedGroup.children[0]);
+  const R_out=1+Math.sqrt(6)/4;
+
+  // Four caps
+  if(S.showCaps){
+    for(let i=0;i<4;i++){
+      const col=bodyColors[i];
+      const cap=buildCapMesh(i,col,S.capOp,S.showWire);
+      closedGroup.add(cap);
+    }
+  }
+
+  // Edge arcs (shared between caps)
+  if(S.showEdges){
+    const edges=buildEdges(0xffffff,0.5);
+    closedGroup.add(edges);
+  }
+
+  // Vertex points (where 3 caps meet)
+  if(S.showVerts){
+    // 4 vertices of the body = 4 triple intersection points
+    for(let i=0;i<4;i++){
+      const others=[0,1,2,3].filter(x=>x!==i);
+      const P=tripleIntersect(centres[others[0]],centres[others[1]],centres[others[2]],centres[i]);
+      if(P)closedGroup.add(dot3(P,0.045,0xffffff,0.9));
+    }
+  }
+
+  // Gap highlight: the 4 gaps at each vertex
+  if(S.showGaps){
+    // Each vertex is where 3 caps meet. The gap at that vertex = 
+    // the π-steradian opening. Highlight with a subtle glow.
+    for(let i=0;i<4;i++){
+      const others=[0,1,2,3].filter(x=>x!==i);
+      const P=tripleIntersect(centres[others[0]],centres[others[1]],centres[others[2]],centres[i]);
+      if(P){
+        // Small ring at gap
+        const ring=new THREE.Mesh(
+          new THREE.TorusGeometry(0.08,0.008,6,32),
+          new THREE.MeshBasicMaterial({color:0xffd700,transparent:true,opacity:0.6})
+        );
+        ring.position.copy(P);
+        ring.lookAt(new THREE.Vector3(0,0,0));
+        closedGroup.add(ring);
+      }
+    }
+  }
+
+  // Centroid axes
+  if(S.showCax){
+    centres.forEach((c,i)=>{
+      const pts=[new THREE.Vector3(0,0,0),c.clone()];
+      const g2=new THREE.BufferGeometry().setFromPoints(pts);
+      closedGroup.add(new THREE.Line(g2,new THREE.LineBasicMaterial({color:bodyColors[i],transparent:true,opacity:0.2})));
+    });
+  }
+}
+
+function buildAssembly(){
+  while(assemblyGroup.children.length)assemblyGroup.remove(assemblyGroup.children[0]);
+  const showBodies=[S.showBA,S.showBB,S.showBC,S.showBD];
+
+  // Each body: one copy of the RT surface, oriented with its vertex at origin
+  // and its centroid pointing outward.
+  // The outer tet has circumradius = Rc = √6/4 (centroid-to-vertex of inner tet).
+  // But for 4 bodies sharing a vertex, outer tet circumradius = Rc (same scale).
+  const outerVerts=tetVerts(Rc);
+
+  for(let bi=0;bi<4;bi++){
+    if(!showBodies[bi])continue;
+    const col=bodyColors[bi];
+    const g=new THREE.Group();
+    assemblyGroup.add(g);
+
+    const centDir=outerVerts[bi].clone().normalize();
+    const centPos=outerVerts[bi];
+
+    // Build the 4 sphere centres of this body
+    const localVerts=tetVerts(Math.sqrt(6)/4);
+    const localV0dir=new THREE.Vector3(0,1,0);
+    const targetDir=centDir.clone().negate();
+    const rotQ=new THREE.Quaternion().setFromUnitVectors(localV0dir,targetDir);
+    const sphereCentres=localVerts.map(lv=>{
+      const rv=lv.clone().applyQuaternion(rotQ);
+      return rv.add(centPos);
+    });
+
+    // Build caps for this body
+    if(S.showCaps||true){
+      // For each cap of this body: cap on sphere centred at sphereCentres[i]
+      // bounded by the other 3 sphere surfaces
+      for(let ci=0;ci<4;ci++){
+        const cap_ci=sphereCentres[ci];
+        const others_idx=[0,1,2,3].filter(x=>x!==ci);
+        const cap_others=others_idx.map(x=>sphereCentres[x]);
+        
+        // Get cap vertices (triple intersections)
+        const cap_verts=[];
+        for(let vi=0;vi<3;vi++){
+          const j=others_idx[vi],k=others_idx[(vi+1)%3],l=others_idx[(vi+2)%3];
+          const P=tripleIntersect(cap_ci,sphereCentres[j],sphereCentres[k],sphereCentres[l]);
+          if(P)cap_verts.push(P);
+        }
+        if(cap_verts.length<3)continue;
+
+        // Build cap mesh
+        const N=20;
+        const positions=[];const normals2=[];const indices2=[];
+        let idx2=0;
+        const grid2=[];
+        const v0=cap_verts[0],v1=cap_verts[1],v2=cap_verts[2];
+        for(let ii=0;ii<=N;ii++){
+          grid2.push([]);
+          for(let jj=0;jj<=N-ii;jj++){
+            const u=ii/N,v=jj/N,w=1-u-v;
+            const pa=v0.clone().sub(cap_ci).normalize();
+            const pb=v1.clone().sub(cap_ci).normalize();
+            const pc=v2.clone().sub(cap_ci).normalize();
+            const mix=new THREE.Vector3(pa.x*w+pb.x*u+pc.x*v,pa.y*w+pb.y*u+pc.y*v,pa.z*w+pb.z*u+pc.z*v).normalize().multiplyScalar(s);
+            const P=mix.add(cap_ci);
+            positions.push(P.x,P.y,P.z);
+            const n=mix.clone().normalize();
+            normals2.push(n.x,n.y,n.z);
+            grid2[ii].push(idx2++);
+          }
+        }
+        for(let ii=0;ii<N;ii++){
+          for(let jj=0;jj<N-ii;jj++){
+            const a=grid2[ii][jj],b=grid2[ii][jj+1],c=grid2[ii+1][jj];
+            indices2.push(a,b,c);
+            if(jj<N-ii-1){indices2.push(b,grid2[ii+1][jj+1],c)}
+          }
+        }
+        const geo2=new THREE.BufferGeometry();
+        geo2.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+        geo2.setAttribute('normal',new THREE.Float32BufferAttribute(normals2,3));
+        geo2.setIndex(indices2);
+        const mat2=new THREE.MeshPhongMaterial({
+          color:col,transparent:true,opacity:S.aCapOp,
+          side:THREE.DoubleSide,depthWrite:S.aCapOp>0.7,shininess:50,
+          emissive:col,emissiveIntensity:0.03
+        });
+        g.add(new THREE.Mesh(geo2,mat2));
+      }
+    }
+
+    // Edge arcs for this body
+    if(S.showEdges){
+      const bodyEdges=[[0,1,2,3],[0,2,1,3],[0,3,1,2],[1,2,0,3],[1,3,0,2],[2,3,0,1]];
+      for(const [i,j,k,l] of bodyEdges){
+        const P1=tripleIntersect(sphereCentres[i],sphereCentres[j],sphereCentres[k],sphereCentres[l]);
+        const P2=tripleIntersect(sphereCentres[i],sphereCentres[j],sphereCentres[l],sphereCentres[k]);
+        if(P1&&P2)g.add(arcOnSphere(sphereCentres[i],P1,P2,48,col,S.aEdgeOp));
+      }
+    }
+  }
+
+  // Shared vertex marker at origin
+  assemblyGroup.add(dot3(new THREE.Vector3(0,0,0),0.05,0xffffff,1.0));
+
+  // Centroid axes
+  if(S.showCax){
+    outerVerts.forEach((v,i)=>{
+      const pts=[new THREE.Vector3(0,0,0),v.clone()];
+      const g3=new THREE.BufferGeometry().setFromPoints(pts);
+      assemblyGroup.add(new THREE.Line(g3,new THREE.LineBasicMaterial({color:bodyColors[i],transparent:true,opacity:0.25})));
+    });
+  }
+}
+
+function build(){
+  if(MODE==='closed')buildClosed();
+  else buildAssembly();
+}
+
+// ── Controls ───────────────────────────────────────────────────────────────
+function tog(id,prop){
+  document.getElementById(id).addEventListener('change',function(){S[prop]=this.checked;build()});
+}
+function sli(id,vid,prop,div){
+  document.getElementById(id).addEventListener('input',function(){
+    S[prop]=parseFloat(this.value)/div;
+    document.getElementById(vid).textContent=(parseFloat(this.value)).toFixed(0)+'%';
+    build();
+  });
+}
+tog('t-caps','showCaps');tog('t-edges','showEdges');tog('t-verts','showVerts');
+tog('t-gaps','showGaps');tog('t-wire','showWire');
+tog('t-ba','showBA');tog('t-bb','showBB');tog('t-bc','showBC');tog('t-bd','showBD');
+tog('t-dih','showDih');tog('t-cax','showCax');
+sli('s-cop','v-cop','capOp',100);
+sli('s-aop','v-aop','aCapOp',100);
+sli('s-eop','v-eop','aEdgeOp',100);
+
+function setMode(m){
+  MODE=m;
+  document.getElementById('m-closed').classList.toggle('active',m==='closed');
+  document.getElementById('m-assembly').classList.toggle('active',m==='assembly');
+  document.getElementById('sec-closed').style.display=m==='closed'?'':'none';
+  document.getElementById('sec-assembly').style.display=m==='assembly'?'':'none';
+  closedGroup.visible=m==='closed';
+  assemblyGroup.visible=m==='assembly';
+  // Reset zoom for each mode
+  orb.r=m==='closed'?5:7;
+  document.getElementById('b-title').textContent=m==='closed'?'Closed RT Surface':'Four-Body Assembly';
+  document.getElementById('b-sub').textContent=m==='closed'?'spherical equilateral triangles':'void is the join';
+  build();
+}
+
+const btnSpin=document.getElementById('btn-spin');
+btnSpin.addEventListener('click',()=>{
+  spinning=!spinning;
+  btnSpin.classList.toggle('on',spinning);
+  btnSpin.textContent=spinning?'⏸ Pause spin':'↻ Slow spin';
+});
+document.getElementById('btn-reset').addEventListener('click',()=>{
+  orb.q.set(0,0,0,1);orb.r=MODE==='closed'?5:7;orb.pan.set(0,0,0);
+});
+
+function togglePanel(){
+  const ui=document.getElementById('ui'),tab=document.getElementById('tab'),btn=document.getElementById('tab-btn');
+  const h=ui.classList.toggle('hidden');
+  tab.classList.toggle('open',!h);
+  btn.textContent=h?'▶':'◀';
+}
+
+// ── Animate ────────────────────────────────────────────────────────────────
+function animate(){
+  requestAnimationFrame(animate);
+  if(spinning){
+    const dq=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0.15,1,0.08).normalize(),0.004);
+    orb.q.multiply(dq);
+  }
+  pivot.quaternion.copy(orb.q);
+  pivot.position.copy(orb.pan);
+  camera.position.set(0,0,orb.r);
+  camera.lookAt(0,0,0);
+  renderer.render(scene,camera);
+}
+
+window.addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+// ── Init ───────────────────────────────────────────────────────────────────
+setMode('closed');
+animate();
+</script>
+</body>
+</html>

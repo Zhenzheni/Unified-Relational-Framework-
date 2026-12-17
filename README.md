@@ -52,7 +52,7 @@ Everything tossed in one place for sorting later. Speculative and derived work a
 - [What The Field Hides](sims/what-the-field-hides.html)
 - [Where The Void Goes](sims/where-the-void-goes.html)
 
-## Earlier sims (Nov 2025 to June 2026)
+## Earlier sims (Nov 2025 to July 2026)
 - [2025-11-10_SPR-Insulator-Simulation.html](sims/earlier/2025-11-10_SPR-Insulator-Simulation.html) (2025-11-10)
 - [SPR Field](sims/earlier/2025-11-13_SPR-Field-Theory-Simulation---Enhanced-Visibility.html) (2025-11-13)
 - [Structural Persistence Model](sims/earlier/2025-11-23_S-Packet-Universe---GPU-Interactive.html) (2025-11-23)
@@ -87,6 +87,10 @@ Everything tossed in one place for sorting later. Speculative and derived work a
 - [Reuleaux Triangle — Full Interactive Explorer](sims/earlier/2026-06-24_reuleaux_explorer_2.html) (2026-06-24)
 - [The Three-Armed Fork — Build Simulation](sims/earlier/2026-06-26_fork_build_simulation.html) (2026-06-26)
 - [The Three-Armed Fork — Build Simulation](sims/earlier/2026-06-26_fork_build_simulation_2.html) (2026-06-26)
+- [Four-Body Assembly Explorer](sims/earlier/2026-06-29_four_body_assembly.html) (2026-06-29)
+- [The Construction — Exact Geometry Jigsaw](sims/earlier/2026-06-30_exact_geometry_jigsaw.html) (2026-06-30)
+- [RT Surface — Sphere Topology](sims/earlier/2026-06-30_rt_surface_topology.html) (2026-06-30)
+- [URF • Resonant Reuleaux Core](sims/earlier/2026-07-04_URF_enhanced.html) (2026-07-04)
 
 ## SPR/GPM landing pages and 3D sim
 - [SPR/GPM Structural Persistence Field — 3D Live Simulator](sims/spr-gpm-site/SPR_GPM_Field_Simulator_3D.html) (2026-04-21)
